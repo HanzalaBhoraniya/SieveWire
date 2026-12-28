@@ -5,7 +5,8 @@
   "description": "Lightweight companion controlling SieveWire desktop protection, per-site toggles, and certificate inspection.",
   "permissions": ["nativeMessaging", "activeTab"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
   },
   "action": {
     "default_title": "SieveWire",

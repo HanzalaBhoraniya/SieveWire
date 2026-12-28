@@ -10,12 +10,45 @@ export function isValidHttpsUrl(raw: string): boolean {
 export function isValidIpAddress(raw: string): boolean {
   const s = raw.trim();
   if (!s) return true; // blank is valid default
-  // IPv4
-  const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-  if (ipv4.test(s)) return true;
-  // IPv6 (pragmatic RFC format check)
-  const ipv6 = /^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/;
-  return ipv6.test(s);
+
+  const isValidIpv4 = (addr: string): boolean => {
+    const parts = addr.split('.');
+    if (parts.length !== 4) return false;
+    return parts.every((p) => /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(p));
+  };
+
+  if (isValidIpv4(s)) return true;
+
+  // Strict RFC 4291 IPv6 validator (allows at most one '::' and optional trailing IPv4).
+  if (!s.includes(':')) return false;
+  if (s.includes(':::')) return false;
+
+  const doubleColonParts = s.split('::');
+  if (doubleColonParts.length > 2) return false;
+
+  const hasCompression = doubleColonParts.length === 2;
+  const leftGroups = doubleColonParts[0] ? doubleColonParts[0].split(':') : [];
+  const rightGroups = hasCompression && doubleColonParts[1] ? doubleColonParts[1].split(':') : [];
+
+  const isHextet = (g: string): boolean => /^[0-9a-fA-F]{1,4}$/.test(g);
+
+  // Check optional embedded IPv4 in the final position (e.g. ::ffff:192.0.2.1).
+  let ipv4Tail = false;
+  if (hasCompression && rightGroups.length > 0 && rightGroups[rightGroups.length - 1].includes('.')) {
+    if (!isValidIpv4(rightGroups.pop()!)) return false;
+    ipv4Tail = true;
+  } else if (!hasCompression && leftGroups.length > 0 && leftGroups[leftGroups.length - 1].includes('.')) {
+    if (!isValidIpv4(leftGroups.pop()!)) return false;
+    ipv4Tail = true;
+  }
+
+  if (!leftGroups.every(isHextet) || !rightGroups.every(isHextet)) return false;
+
+  const totalGroups = leftGroups.length + rightGroups.length + (ipv4Tail ? 2 : 0);
+  if (hasCompression) {
+    return totalGroups < 8;
+  }
+  return totalGroups === 8;
 }
 
 export function isValidDnsUpstream(

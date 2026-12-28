@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { RouteName } from './contracts';
 import { useAppStore } from './store/useAppStore';
 import { Sidebar } from './components/Sidebar';
@@ -7,16 +7,37 @@ import { CommandPalette } from './components/CommandPalette';
 import { HomeView } from './components/HomeView';
 import { RoutePlaceholderView } from './components/RoutePlaceholderView';
 import { OnboardingWizard } from './components/OnboardingWizard';
-import { ProtectionHubView } from './components/views/ProtectionHubView';
-import { TrackingStealthView } from './components/views/TrackingStealthView';
-import { DnsProtectionView } from './components/views/DnsProtectionView';
-import { AntiDpiAndTunnelView } from './components/views/AntiDpiAndTunnelView';
-import { AppsManagementView } from './components/views/AppsManagementView';
-import { SettingsSuiteView } from './components/views/SettingsSuiteView';
-import { FilteringLogView } from './components/views/FilteringLogView';
-import { FilterRulesEditorView } from './components/views/FilterRulesEditorView';
-import { ExtensionsManagerView } from './components/views/ExtensionsManagerView';
-import { StatisticsView } from './components/views/StatisticsView';
+
+const ProtectionHubView = lazy(() =>
+  import('./components/views/ProtectionHubView').then((m) => ({ default: m.ProtectionHubView }))
+);
+const TrackingStealthView = lazy(() =>
+  import('./components/views/TrackingStealthView').then((m) => ({ default: m.TrackingStealthView }))
+);
+const DnsProtectionView = lazy(() =>
+  import('./components/views/DnsProtectionView').then((m) => ({ default: m.DnsProtectionView }))
+);
+const AntiDpiAndTunnelView = lazy(() =>
+  import('./components/views/AntiDpiAndTunnelView').then((m) => ({ default: m.AntiDpiAndTunnelView }))
+);
+const AppsManagementView = lazy(() =>
+  import('./components/views/AppsManagementView').then((m) => ({ default: m.AppsManagementView }))
+);
+const SettingsSuiteView = lazy(() =>
+  import('./components/views/SettingsSuiteView').then((m) => ({ default: m.SettingsSuiteView }))
+);
+const FilteringLogView = lazy(() =>
+  import('./components/views/FilteringLogView').then((m) => ({ default: m.FilteringLogView }))
+);
+const FilterRulesEditorView = lazy(() =>
+  import('./components/views/FilterRulesEditorView').then((m) => ({ default: m.FilterRulesEditorView }))
+);
+const ExtensionsManagerView = lazy(() =>
+  import('./components/views/ExtensionsManagerView').then((m) => ({ default: m.ExtensionsManagerView }))
+);
+const StatisticsView = lazy(() =>
+  import('./components/views/StatisticsView').then((m) => ({ default: m.StatisticsView }))
+);
 
 function renderRoute(route: RouteName) {
   switch (route) {
@@ -167,7 +188,13 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {renderRoute(activeRoute)}
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-xs sw-muted">Loading module…</div>
+            }
+          >
+            {renderRoute(activeRoute)}
+          </Suspense>
         </main>
       </div>
       <CommandPalette />

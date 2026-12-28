@@ -3,9 +3,13 @@
 
 const HOST_NAME = 'com.sievewire.browser_extension_host.nm';
 const RECONNECT_DELAY_MS = 5000;
+const REQUEST_TIMEOUT_MS = 5000;
 
 let port = null;
 let reconnectTimer = null;
+let nextRequestSeq = 1;
+const pendingRequests = new Map();
+
 let lastState = {
   connected: false,
   isProtectionEnabled: true,
@@ -13,6 +17,23 @@ let lastState = {
   isHttpsFilteringEnabled: true,
   originalCertIssuer: 'Unavailable',
 };
+
+function settlePending(requestId, payload) {
+  const entry = pendingRequests.get(requestId);
+  if (!entry) return false;
+  pendingRequests.delete(requestId);
+  clearTimeout(entry.timer);
+  entry.resolve(payload);
+  return true;
+}
+
+function failAllPending(reason) {
+  for (const [requestId, entry] of pendingRequests.entries()) {
+    clearTimeout(entry.timer);
+    entry.resolve({ ok: false, error: reason, state: lastState });
+    pendingRequests.delete(requestId);
+  }
+}
 
 function connectHost() {
   if (port) return;
@@ -25,11 +46,20 @@ function connectHost() {
       if (msg && msg.parameters && typeof msg.parameters === 'object') {
         lastState = { ...lastState, ...msg.parameters, connected: true };
       }
+      const correlationId = msg && (msg.requestId ?? msg.id);
+      if (correlationId !== undefined) {
+        settlePending(String(correlationId), {
+          ok: msg.ok !== false,
+          response: msg,
+          state: lastState,
+        });
+      }
     });
 
     port.onDisconnect.addListener(() => {
       port = null;
       lastState.connected = false;
+      failAllPending('host_disconnected');
       clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(connectHost, RECONNECT_DELAY_MS);
     });
@@ -38,6 +68,7 @@ function connectHost() {
   } catch {
     port = null;
     lastState.connected = false;
+    failAllPending('connect_failed');
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(connectHost, RECONNECT_DELAY_MS);
   }
@@ -49,15 +80,21 @@ function sendHostCommand(commandType, parameters = {}) {
       connectHost();
     }
     if (!port) {
-      resolve({ ok: false, state: lastState });
+      resolve({ ok: false, error: 'host_unavailable', state: lastState });
       return;
     }
-    const id = `cmd-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    const requestId = `cmd-${Date.now()}-${nextRequestSeq++}`;
+    const timer = setTimeout(() => {
+      settlePending(requestId, { ok: false, error: 'timeout', state: lastState });
+    }, REQUEST_TIMEOUT_MS);
+
+    pendingRequests.set(requestId, { resolve, timer });
+
     try {
-      port.postMessage({ id, type: commandType, parameters });
-      resolve({ ok: true, state: lastState });
+      port.postMessage({ id: requestId, requestId, type: commandType, parameters });
     } catch {
-      resolve({ ok: false, state: lastState });
+      settlePending(requestId, { ok: false, error: 'post_failed', state: lastState });
     }
   });
 }

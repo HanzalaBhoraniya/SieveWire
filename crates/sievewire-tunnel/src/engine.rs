@@ -102,6 +102,134 @@ impl TunnelAdapter for MockTunnelAdapter {
     }
 }
 
+/// Real userspace WireGuard tunnel adapter backed by Cloudflare's `boringtun` crate.
+#[cfg(feature = "wireguard")]
+pub struct BoringTunAdapter {
+    tunn: Option<boringtun::noise::Tunn>,
+    stats: TunnelStats,
+    scratch: Vec<u8>,
+}
+
+#[cfg(feature = "wireguard")]
+impl Default for BoringTunAdapter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(feature = "wireguard")]
+impl BoringTunAdapter {
+    const MAX_PACKET_SIZE: usize = 65_535;
+
+    pub fn new() -> Self {
+        Self {
+            tunn: None,
+            stats: TunnelStats::default(),
+            scratch: vec![0u8; Self::MAX_PACKET_SIZE],
+        }
+    }
+
+    fn decode_key32(b64: &str) -> Result<[u8; 32], TunnelError> {
+        use base64::{engine::general_purpose::STANDARD as BASE64_STD, Engine as _};
+        let bytes = BASE64_STD
+            .decode(b64.trim().as_bytes())
+            .map_err(|_| TunnelError::Backend("invalid base64 WireGuard key".into()))?;
+        bytes
+            .try_into()
+            .map_err(|_| TunnelError::Backend("WireGuard key must be 32 bytes".into()))
+    }
+}
+
+#[cfg(feature = "wireguard")]
+impl TunnelAdapter for BoringTunAdapter {
+    fn connect(&mut self, cfg: &WireGuardConfig) -> Result<(), TunnelError> {
+        if self.tunn.is_some() {
+            return Err(TunnelError::AlreadyConnected);
+        }
+        let peer = cfg
+            .peers
+            .first()
+            .ok_or_else(|| TunnelError::Backend("at least one [Peer] is required".into()))?;
+
+        let priv_bytes = Self::decode_key32(cfg.interface.private_key.expose_secret())?;
+        let peer_pub_bytes = Self::decode_key32(&peer.public_key)?;
+        let psk = match &peer.preshared_key {
+            Some(k) => Some(Self::decode_key32(k.expose_secret())?),
+            None => None,
+        };
+
+        let secret = boringtun::x25519::StaticSecret::from(priv_bytes);
+        let peer_pub = boringtun::x25519::PublicKey::from(peer_pub_bytes);
+
+        let tunn = boringtun::noise::Tunn::new(
+            secret,
+            peer_pub,
+            psk,
+            peer.persistent_keepalive,
+            1,
+            None,
+        );
+
+        self.tunn = Some(tunn);
+        self.stats.connected = true;
+        self.stats.handshake_count += 1;
+        Ok(())
+    }
+
+    fn disconnect(&mut self) {
+        self.tunn = None;
+        self.stats.connected = false;
+    }
+
+    fn stats(&self) -> TunnelStats {
+        self.stats
+    }
+
+    fn encapsulate(&mut self, ip_packet: &[u8]) -> Result<Vec<u8>, TunnelError> {
+        if ip_packet.is_empty() {
+            return Err(TunnelError::EmptyPacket);
+        }
+        let tunn = self.tunn.as_mut().ok_or(TunnelError::NotConnected)?;
+        match tunn.encapsulate(ip_packet, &mut self.scratch) {
+            boringtun::noise::TunnResult::WriteToNetwork(bytes) => {
+                self.stats.tx_bytes += bytes.len() as u64;
+                self.stats.tx_packets += 1;
+                Ok(bytes.to_vec())
+            }
+            boringtun::noise::TunnResult::Done => Ok(Vec::new()),
+            boringtun::noise::TunnResult::Err(err) => {
+                Err(TunnelError::Backend(format!("boringtun encapsulate error: {err:?}")))
+            }
+            other => Err(TunnelError::Backend(format!(
+                "unexpected boringtun encapsulate result: {other:?}"
+            ))),
+        }
+    }
+
+    fn decapsulate(&mut self, wg_datagram: &[u8]) -> Result<Vec<u8>, TunnelError> {
+        if wg_datagram.is_empty() {
+            return Err(TunnelError::EmptyPacket);
+        }
+        let tunn = self.tunn.as_mut().ok_or(TunnelError::NotConnected)?;
+        match tunn.decapsulate(None, wg_datagram, &mut self.scratch) {
+            boringtun::noise::TunnResult::WriteToTunnelV4(bytes, _)
+            | boringtun::noise::TunnResult::WriteToTunnelV6(bytes, _) => {
+                self.stats.rx_bytes += wg_datagram.len() as u64;
+                self.stats.rx_packets += 1;
+                Ok(bytes.to_vec())
+            }
+            boringtun::noise::TunnResult::WriteToNetwork(bytes) => {
+                self.stats.tx_bytes += bytes.len() as u64;
+                Ok(bytes.to_vec())
+            }
+            boringtun::noise::TunnResult::Done => Ok(Vec::new()),
+            boringtun::noise::TunnResult::Err(err) => {
+                Err(TunnelError::Backend(format!("boringtun decapsulate error: {err:?}")))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

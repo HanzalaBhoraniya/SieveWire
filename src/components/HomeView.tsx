@@ -136,37 +136,37 @@ export function HomeView() {
               {dailyStats ? `${dailyStats.blockRatioPct.toFixed(1)}% ratio` : 'View stats'}
             </span>
           </div>
-          <div className="mt-3 flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-mono text-2xl font-semibold tabular-nums">
+          <div className="mt-3 w-full">
+            <div className="flex items-end justify-between gap-3">
+              <p className="text-2xl font-semibold tabular-nums tracking-tight leading-none">
                 {blockedToday.toLocaleString()}
               </p>
-              <p className="mt-1 truncate text-xs sw-muted tabular-nums">
-                {stats?.blockedAds ?? 0} ads · {stats?.blockedTrackers ?? 0} trk · {stats?.blockedDns ?? 0} DNS
-              </p>
+              {dailyStats && dailyStats.timeSeries.length > 1 && (
+                <div className="h-9 w-20 shrink-0" aria-hidden="true">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={dailyStats.timeSeries} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+                      <defs>
+                        <linearGradient id="swHomeSpark" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--sw-accent)" stopOpacity={0.32} />
+                          <stop offset="100%" stopColor="var(--sw-accent)" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <Area
+                        type="monotone"
+                        dataKey="blocked"
+                        stroke="var(--sw-accent)"
+                        strokeWidth={1.75}
+                        fill="url(#swHomeSpark)"
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </div>
-            {dailyStats && dailyStats.timeSeries.length > 1 && (
-              <div className="h-10 w-24 shrink-0" aria-hidden="true">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={dailyStats.timeSeries} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-                    <defs>
-                      <linearGradient id="swHomeSpark" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--sw-accent)" stopOpacity={0.32} />
-                        <stop offset="100%" stopColor="var(--sw-accent)" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <Area
-                      type="monotone"
-                      dataKey="blocked"
-                      stroke="var(--sw-accent)"
-                      strokeWidth={1.75}
-                      fill="url(#swHomeSpark)"
-                      isAnimationActive={false}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
+            <p className="mt-2 text-xs sw-muted tabular-nums whitespace-nowrap">
+              {stats?.blockedAds ?? 0} ads · {stats?.blockedTrackers ?? 0} trk · {stats?.blockedDns ?? 0} DNS
+            </p>
           </div>
         </button>
 
@@ -225,33 +225,33 @@ export function HomeView() {
             <span className="text-xs font-medium sw-muted">WireGuard tunnel</span>
             <Lock className="h-4 w-4 sw-muted" />
           </div>
-          <div className="mt-4 flex items-end justify-between gap-2">
-            <div className="min-w-0">
+          <div className="mt-4 w-full">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-base font-semibold">
                 {tunnelEnabled ? 'Connected' : 'Standby'}
               </p>
-              <p className="mt-1 truncate font-mono text-xs sw-muted">
-                {settings?.wireGuardSettings.endpoint ?? 'Not configured'}
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!tunnelEnabled && !hasWgKey) {
+                    navigate(RouteName.ProtectionTunnel);
+                  } else {
+                    void toggleWireGuard();
+                  }
+                }}
+                className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  tunnelEnabled
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'border hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                style={tunnelEnabled ? undefined : { borderColor: 'var(--sw-border)' }}
+              >
+                {tunnelEnabled ? 'Disable' : hasWgKey ? 'Enable' : 'Configure'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!tunnelEnabled && !hasWgKey) {
-                  navigate(RouteName.ProtectionTunnel);
-                } else {
-                  void toggleWireGuard();
-                }
-              }}
-              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                tunnelEnabled
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'border hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              style={tunnelEnabled ? undefined : { borderColor: 'var(--sw-border)' }}
-            >
-              {tunnelEnabled ? 'Disable' : hasWgKey ? 'Enable' : 'Configure'}
-            </button>
+            <p className="mt-1.5 truncate font-mono text-xs sw-muted" title={settings?.wireGuardSettings.endpoint ?? undefined}>
+              {settings?.wireGuardSettings.endpoint || 'No endpoint configured'}
+            </p>
           </div>
         </div>
       </section>

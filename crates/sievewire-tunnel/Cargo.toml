@@ -6,11 +6,12 @@ license.workspace = true
 
 [features]
 default = []
-# Enable when integrating native boringtun cryptographic tunnel loop on Windows
-wireguard = []
+# Enable native boringtun cryptographic WireGuard tunnel loop
+wireguard = ["dep:boringtun"]
 
 [dependencies]
 base64.workspace = true
+boringtun = { workspace = true, optional = true }
 ipnet.workspace = true
 serde.workspace = true
 sievewire-core = { path = "../sievewire-core" }

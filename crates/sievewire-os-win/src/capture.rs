@@ -309,6 +309,9 @@ fn write_hkcu_proxy(subkey: &str, enable: bool, server: &str) -> Result<(), Capt
     const REG_DWORD: u32 = 4;
     const REG_SZ: u32 = 1;
 
+    const INTERNET_OPTION_SETTINGS_CHANGED: u32 = 39;
+    const INTERNET_OPTION_REFRESH: u32 = 37;
+
     #[link(name = "advapi32")]
     extern "system" {
         fn RegOpenKeyExW(
@@ -329,16 +332,27 @@ fn write_hkcu_proxy(subkey: &str, enable: bool, server: &str) -> Result<(), Capt
         fn RegCloseKey(hkey: isize) -> i32;
     }
 
+    #[link(name = "wininet")]
+    extern "system" {
+        fn InternetSetOptionW(
+            internet: *mut core::ffi::c_void,
+            option: u32,
+            buffer: *mut core::ffi::c_void,
+            buffer_length: u32,
+        ) -> i32;
+    }
+
     let wide_key: Vec<u16> = subkey.encode_utf16().chain(Some(0)).collect();
     let mut hkey: isize = 0;
-    let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide_key.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) };
+    let status =
+        unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide_key.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) };
     if status != 0 {
         return Err(CaptureError::Os(format!("RegOpenKeyExW failed: {status}")));
     }
 
     let val_enable: u32 = if enable { 1 } else { 0 };
     let name_enable: Vec<u16> = "ProxyEnable\0".encode_utf16().collect();
-    let _ = unsafe {
+    let rc_enable = unsafe {
         RegSetValueExW(
             hkey,
             name_enable.as_ptr(),
@@ -348,11 +362,19 @@ fn write_hkcu_proxy(subkey: &str, enable: bool, server: &str) -> Result<(), Capt
             4,
         )
     };
+    if rc_enable != 0 {
+        unsafe {
+            RegCloseKey(hkey);
+        }
+        return Err(CaptureError::Os(format!(
+            "RegSetValueExW(ProxyEnable) failed: {rc_enable}"
+        )));
+    }
 
     if enable {
         let name_srv: Vec<u16> = "ProxyServer\0".encode_utf16().collect();
         let wide_srv: Vec<u16> = server.encode_utf16().chain(Some(0)).collect();
-        let _ = unsafe {
+        let rc_srv = unsafe {
             RegSetValueExW(
                 hkey,
                 name_srv.as_ptr(),
@@ -362,11 +384,43 @@ fn write_hkcu_proxy(subkey: &str, enable: bool, server: &str) -> Result<(), Capt
                 (wide_srv.len() * 2) as u32,
             )
         };
+        if rc_srv != 0 {
+            unsafe {
+                RegCloseKey(hkey);
+            }
+            return Err(CaptureError::Os(format!(
+                "RegSetValueExW(ProxyServer) failed: {rc_srv}"
+            )));
+        }
     }
 
     unsafe {
         RegCloseKey(hkey);
     }
+
+    // Notify Windows and browsers to reload proxy settings immediately.
+    let changed_ok = unsafe {
+        InternetSetOptionW(
+            core::ptr::null_mut(),
+            INTERNET_OPTION_SETTINGS_CHANGED,
+            core::ptr::null_mut(),
+            0,
+        )
+    };
+    let refresh_ok = unsafe {
+        InternetSetOptionW(
+            core::ptr::null_mut(),
+            INTERNET_OPTION_REFRESH,
+            core::ptr::null_mut(),
+            0,
+        )
+    };
+    if changed_ok == 0 || refresh_ok == 0 {
+        return Err(CaptureError::Os(
+            "InternetSetOptionW proxy refresh failed".into(),
+        ));
+    }
+
     Ok(())
 }
 

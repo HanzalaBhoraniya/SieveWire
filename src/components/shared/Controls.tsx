@@ -77,8 +77,8 @@ export function InlineBanner({
     <div className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm ${styles}`}>
       <Icon className="w-4 h-4 shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
-        {title && <div className="font-semibold text-xs mb-0.5">{title}</div>}
-        <div className="text-xs leading-relaxed break-words">{message}</div>
+        {title && <div dir="auto" className="font-semibold text-xs mb-0.5">{title}</div>}
+        <div dir="auto" className="text-xs leading-relaxed break-words">{message}</div>
       </div>
       {onDismiss && (
         <button
@@ -106,9 +106,9 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--sw-border-subtle)]">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--sw-ink)]">{title}</h1>
+        <h1 dir="auto" className="text-xl font-semibold tracking-tight text-[var(--sw-ink)]">{title}</h1>
         {subtitle && (
-          <p className="text-sm text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">{subtitle}</p>
+          <p dir="auto" className="text-sm text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">{subtitle}</p>
         )}
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
@@ -136,9 +136,9 @@ export function SectionCard({
       {(title || description || actions) && (
         <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[var(--sw-border-subtle)]">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold text-[var(--sw-ink)]">{title}</h2>}
+            {title && <h2 dir="auto" className="text-sm font-semibold text-[var(--sw-ink)]">{title}</h2>}
             {description && (
-              <p className="text-xs text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">
+              <p dir="auto" className="text-xs text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">
                 {description}
               </p>
             )}
@@ -165,9 +165,9 @@ export function SettingRow({
   return (
     <div className="flex items-start justify-between gap-4 py-3 border-b border-[var(--sw-border-subtle)] last:border-b-0 last:pb-0 first:pt-0">
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-[var(--sw-ink)]">{title}</div>
+        <div dir="auto" className="text-sm font-medium text-[var(--sw-ink)]">{title}</div>
         {description && (
-          <p className="text-xs text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">{description}</p>
+          <p dir="auto" className="text-xs text-[var(--sw-ink-muted)] mt-0.5 leading-relaxed">{description}</p>
         )}
         {meta && <div className="mt-2">{meta}</div>}
       </div>
@@ -206,8 +206,8 @@ export function ConfirmDialog({
         className="w-full max-w-md rounded-xl border border-[var(--sw-border)] bg-[var(--sw-surface)] shadow-xl overflow-hidden"
       >
         <div className="p-5">
-          <h3 className="text-base font-semibold text-[var(--sw-ink)]">{title}</h3>
-          <p className="text-sm text-[var(--sw-ink-muted)] mt-1.5 leading-relaxed">{description}</p>
+          <h3 dir="auto" className="text-base font-semibold text-[var(--sw-ink)]">{title}</h3>
+          <p dir="auto" className="text-sm text-[var(--sw-ink-muted)] mt-1.5 leading-relaxed">{description}</p>
           {children && <div className="mt-3">{children}</div>}
         </div>
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--sw-border-subtle)] bg-[var(--sw-surface-muted)]">

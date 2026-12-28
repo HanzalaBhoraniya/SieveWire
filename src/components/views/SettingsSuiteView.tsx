@@ -175,8 +175,8 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
       { title: 'HTTPS Filtering & Root CA', desc: 'Per-install Root CA, Firefox NSS trust, TLS 1.3, ECH, HTTP/3, exclusions.', route: RouteName.SettingsHttpsFiltering },
       { title: 'Windows Privacy (8 HKLM)', desc: 'Telemetry, Advertising ID, Defender samples, WAP Push, and Recall.', route: RouteName.SettingsWindowsPrivacy },
       { title: 'Advanced Settings (28)', desc: 'All 28 WindowsAdvancedSettings knobs grouped with defaults.', route: RouteName.SettingsAdvanced },
-      { title: 'Updates', desc: 'Release / Beta / Nightly channels and UpdateState (0..7) mock.', route: RouteName.Updates },
-      { title: 'Import & Export', desc: 'Backup or restore SchemeVersion 1370 JSON configuration.', route: RouteName.SettingsImport },
+      { title: 'Updates', desc: 'Release channel & update verification.', route: RouteName.Updates },
+      { title: 'Import & Export', desc: 'Backup or restore JSON configuration backup.', route: RouteName.SettingsImport },
       { title: 'About SieveWire', desc: 'Version, clean-room pledge, zero telemetry statement, OSS licenses.', route: RouteName.SettingsAbout },
     ];
     return (
@@ -191,10 +191,10 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
               className="text-start rounded-xl border border-[var(--sw-border)] bg-[var(--sw-surface)] p-4 hover:border-[var(--sw-accent)] transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--sw-ink)]">{item.title}</h3>
-                <ArrowRight className="w-4 h-4 text-[var(--sw-ink-muted)]" />
+                <h3 dir="auto" className="text-sm font-semibold text-[var(--sw-ink)]">{item.title}</h3>
+                <ArrowRight className="w-4 h-4 text-[var(--sw-ink-muted)] shrink-0 rtl:rotate-180" />
               </div>
-              <p className="text-xs text-[var(--sw-ink-muted)] mt-1 leading-relaxed">{item.desc}</p>
+              <p dir="auto" className="text-xs text-[var(--sw-ink-muted)] mt-1 leading-relaxed">{item.desc}</p>
             </button>
           ))}
         </div>
@@ -314,7 +314,7 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
       <div className="space-y-5">
         <PageHeader
           title="Advanced Settings"
-          subtitle="All 28 WindowsAdvancedSettings knobs mapped directly to SchemeVersion 1370."
+          subtitle="All 28 advanced engine and network options with safe defaults."
           actions={
             <button
               type="button"
@@ -807,7 +807,7 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
           )}
         </SectionCard>
 
-        <SectionCard title="Simulate UpdateState (0..7)" description="Preview updater UI states locally without contacting external servers.">
+        <SectionCard title="Preview Update States" description="Test updater UI states locally without contacting external servers.">
           <div className="flex flex-wrap gap-2">
             {([0, 1, 2, 3, 4, 5, 6, 7] as UpdateState[]).map((st) => (
               <button
@@ -840,7 +840,7 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
       a.download = 'sievewire-settings-1370.json';
       a.click();
       URL.revokeObjectURL(url);
-      setBanner({ tone: 'success', msg: 'Settings exported as SchemeVersion 1370 JSON.' });
+      setBanner({ tone: 'success', msg: 'Settings exported as JSON configuration backup.' });
     };
     const handleImport = async () => {
       const res = await sieveWireBridge.settings.importSettings(importText);
@@ -850,7 +850,7 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
       <div className="space-y-5">
         <PageHeader
           title="Import & Export Settings"
-          subtitle="Portable SchemeVersion 1370 JSON backups stored locally."
+          subtitle="Portable JSON configuration backups stored locally."
           actions={
             <button
               type="button"
@@ -889,7 +889,7 @@ export function SettingsSuiteView({ route }: { route: RouteName }) {
     return (
       <div className="space-y-5">
         <PageHeader title="About SieveWire" subtitle="100% free, open-source, zero-telemetry privacy suite for Windows." />
-        <SectionCard title="SieveWire v0.2.0 (Phase 2 Preview)">
+        <SectionCard title="SieveWire v0.1.0">
           <div className="space-y-3 text-xs text-[var(--sw-ink-muted)] leading-relaxed">
             <p className="text-[var(--sw-ink)] font-medium">
               Zero telemetry · Zero accounts · Zero licensing · Zero paywalls.

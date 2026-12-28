@@ -269,7 +269,7 @@ export function ProtectionHubView({ route }: { route: RouteName }) {
           })}
         </div>
 
-        <SectionCard title="Advanced Filtering & Scripts" description="Dedicated editors arrive in Phase 3.">
+        <SectionCard title="Advanced Filtering & Scripts" description="Open dedicated editors for user rules, userscripts, and Anti-DPI tuning.">
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -473,7 +473,7 @@ export function ProtectionHubView({ route }: { route: RouteName }) {
           />
           <SettingRow
             title="User rules & custom scripts"
-            description="Open the dedicated Phase 3 editor stubs for custom HTTP rules or userscripts."
+            description="Open dedicated editors for custom HTTP rules or userscripts."
             control={
               <div className="flex items-center gap-2">
                 <button

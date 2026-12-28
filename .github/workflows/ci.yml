@@ -16,20 +16,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: "20"
-          cache: "npm"
+          bun-version: latest
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Type-check TypeScript
-        run: npx tsc --noEmit
+        run: bunx tsc --noEmit
+
+      - name: Lint
+        run: bun run lint
 
       - name: Build production frontend
-        run: npm run build
+        run: bun run build
 
       - name: Verify clean-room branding and IP hygiene
         run: |
@@ -52,14 +54,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build frontend dist for tauri-build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Check Rust workspace
-        run: cargo check --workspace
+      - name: Run Rust library & binary tests (excluding Tauri shell)
+        run: cargo test --workspace --exclude sievewire-ui
 
-      - name: Run Rust workspace tests
-        run: cargo test --workspace
+      - name: Build sidecar binaries for Tauri externalBin
+        shell: pwsh
+        run: |
+          cargo build -p sievewire-svc -p sievewire-host
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+          Copy-Item target/debug/sievewire-svc.exe src-tauri/binaries/sievewire-svc-x86_64-pc-windows-msvc.exe -Force
+          Copy-Item target/debug/sievewire-host.exe src-tauri/binaries/sievewire-host-x86_64-pc-windows-msvc.exe -Force
+
+      - name: Check full workspace including sievewire-ui
+        run: cargo check --workspace

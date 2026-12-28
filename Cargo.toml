@@ -24,6 +24,7 @@ repository = "https://github.com/HanzalaBhoraniya/SieveWire"
 argon2 = "0.5"
 base64 = "0.22"
 blake3 = "1.5"
+boringtun = "0.6"
 brotli = "7.0"
 chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1.0"

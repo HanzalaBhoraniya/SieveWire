@@ -54,4 +54,14 @@ document.getElementById('btn-toggle-global').addEventListener('click', () => {
 });
 document.getElementById('btn-log').addEventListener('click', () => send(11));
 document.getElementById('btn-settings').addEventListener('click', () => send(12));
-document.getElementById('btn-cert').addEventListener('click', () => send(9, { url: currentUrl }));
+document.getElementById('btn-cert').addEventListener('click', () => {
+  if (!currentUrl) return;
+  try {
+    const u = new URL(currentUrl);
+    if (!u.hostname) return;
+    const port = u.port ? Number(u.port) : (u.protocol === 'https:' ? 443 : 80);
+    send(9, { domain: u.hostname, port });
+  } catch {
+    // Ignore non-HTTP(S) browser internal URLs.
+  }
+});

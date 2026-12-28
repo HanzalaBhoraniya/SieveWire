@@ -194,7 +194,7 @@ export function FilteringLogView() {
     setRecords(next);
     setBanner({
       tone: 'info',
-      msg: `Simulated +${count} events · Ring buffer holds ${next.length.toLocaleString()} / ${MAX_RECORDS_COUNT.toLocaleString()} records.`,
+      msg: `Added +${count.toLocaleString()} simulated events.`,
     });
   };
 
@@ -257,7 +257,9 @@ export function FilteringLogView() {
     <div className="space-y-4">
       <PageHeader
         title="Filtering Log"
-        subtitle={`Ring buffer: ${records.length.toLocaleString()} / ${MAX_RECORDS_COUNT.toLocaleString()} · Opt-in debug flags: AGDeveloperModeFlags = ${debugFlags}`}
+        subtitle={`Ring buffer: ${records.length.toLocaleString()} / ${MAX_RECORDS_COUNT.toLocaleString()} · ${
+          debugFlags > 0 ? 'Developer debug capture active' : 'Zero-overhead idle mode'
+        }`}
         actions={
           <>
             <button
@@ -444,17 +446,23 @@ export function FilteringLogView() {
         <div className="rounded-xl border border-[var(--sw-border)] bg-[var(--sw-surface)] overflow-hidden min-w-0">
           {/* Header Row */}
           <div className="overflow-x-auto">
-            <div className="min-w-[820px]">
-              <div className="grid grid-cols-[88px_108px_100px_68px_1fr_92px_68px_58px_52px_34px] gap-2 px-3 py-2 border-b border-[var(--sw-border-subtle)] bg-[var(--sw-surface-muted)] text-[10px] font-semibold uppercase tracking-wide text-[var(--sw-ink-muted)]">
+            <div className={selectedRecord ? 'min-w-[600px]' : 'min-w-[820px]'}>
+              <div
+                className={`grid gap-2 px-3 py-2 border-b border-[var(--sw-border-subtle)] bg-[var(--sw-surface-muted)] text-[10px] font-semibold uppercase tracking-wide text-[var(--sw-ink-muted)] ${
+                  selectedRecord
+                    ? 'grid-cols-[76px_96px_54px_minmax(180px,1fr)_84px_56px_30px]'
+                    : 'grid-cols-[88px_108px_100px_68px_minmax(180px,1fr)_92px_68px_58px_52px_34px]'
+                }`}
+              >
                 <div>Time</div>
                 <div>Status</div>
-                <div>BlockType</div>
+                {!selectedRecord && <div>BlockType</div>}
                 <div>Method</div>
                 <div>Host / Rule</div>
                 <div>App</div>
                 <div>Type</div>
-                <div className="text-end">Size</div>
-                <div className="text-end">ms</div>
+                {!selectedRecord && <div className="text-end">Size</div>}
+                {!selectedRecord && <div className="text-end">ms</div>}
                 <div />
               </div>
 
@@ -490,7 +498,11 @@ export function FilteringLogView() {
                             right: 0,
                             height: `${ROW_HEIGHT}px`,
                           }}
-                          className={`grid grid-cols-[88px_108px_100px_68px_1fr_92px_68px_58px_52px_34px] gap-2 items-center px-3 border-b border-[var(--sw-border-subtle)] text-[11px] cursor-pointer transition-colors ${
+                          className={`grid gap-2 items-center px-3 border-b border-[var(--sw-border-subtle)] text-[11px] cursor-pointer transition-colors ${
+                            selectedRecord
+                              ? 'grid-cols-[76px_96px_54px_minmax(180px,1fr)_84px_56px_30px]'
+                              : 'grid-cols-[88px_108px_100px_68px_minmax(180px,1fr)_92px_68px_58px_52px_34px]'
+                          } ${
                             isSelected
                               ? 'bg-[var(--sw-accent)]/10'
                               : 'hover:bg-[var(--sw-canvas)]'
@@ -509,9 +521,11 @@ export function FilteringLogView() {
                               {LOG_RECORD_TYPE_LABELS[effType]}
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] truncate">
-                            {LOG_BLOCK_TYPE_LABELS[rec.blockType]}
-                          </div>
+                          {!selectedRecord && (
+                            <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] truncate">
+                              {LOG_BLOCK_TYPE_LABELS[rec.blockType]}
+                            </div>
+                          )}
                           <div className="font-mono text-[10px] text-[var(--sw-ink)] truncate">
                             {rec.isDnsBased ? rec.dnsType ?? 'A' : rec.method}
                           </div>
@@ -529,12 +543,16 @@ export function FilteringLogView() {
                           <div className="text-[10px] text-[var(--sw-ink-muted)] truncate">
                             {rec.contentTypeString}
                           </div>
-                          <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] tabular-nums text-end">
-                            {rec.size}
-                          </div>
-                          <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] tabular-nums text-end">
-                            {rec.elapsedMs}
-                          </div>
+                          {!selectedRecord && (
+                            <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] tabular-nums text-end">
+                              {rec.size}
+                            </div>
+                          )}
+                          {!selectedRecord && (
+                            <div className="font-mono text-[10px] text-[var(--sw-ink-muted)] tabular-nums text-end">
+                              {rec.elapsedMs}
+                            </div>
+                          )}
                           <div className="text-end">
                             <button
                               type="button"

@@ -303,7 +303,10 @@ export function StatisticsView({ route }: { route: RouteName }) {
             <SectionCard title="Top Companies" description="Blocked tracker & ad organizations">
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.companies} layout="vertical">
+                  <BarChart
+                    data={[...data.companies].sort((a, b) => b.blockedRequests - a.blockedRequests)}
+                    layout="vertical"
+                  >
                     <XAxis type="number" tick={{ fontSize: 10 }} stroke="currentColor" opacity={0.6} />
                     <YAxis
                       type="category"
