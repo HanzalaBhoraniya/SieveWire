@@ -5,4 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64.workspace = true
+ipnet.workspace = true
+serde.workspace = true
 sievewire-core = { path = "../sievewire-core" }
+thiserror.workspace = true
+url.workspace = true

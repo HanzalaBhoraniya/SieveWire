@@ -269,6 +269,7 @@ export interface StealthModeSettings {
   stripUrl: boolean;
   hideSearchQueries: boolean;
   removeReferrerFromThirdPartyRequests: boolean;
+  hideRefererCustomUrl: string;
   hideUserAgent: boolean;
   customUserAgent: string;
   hideIp: boolean;
@@ -282,6 +283,7 @@ export interface ParentalControlSettings {
   isBlockExecutablesDownloadEnabled: boolean;
   blockAdultWebsites: boolean;
   hasPassword: boolean;
+  passwordSaltHash?: string;
 }
 
 export interface AnnoyancesSettings {
@@ -340,6 +342,11 @@ export interface DnsSettings {
   stripEch: boolean;
   stripH3Alpn: boolean;
   enableDns64: boolean;
+  parallelUpstreamQueries: boolean;
+  fallbackDomains: string[];
+  bootstrapIps: string[];
+  dnsAllowlist: string[];
+  dnsBlocklist: string[];
   blockedResponseTtlSec: number;
 }
 
@@ -355,6 +362,7 @@ export interface WireGuardSettings {
   killSwitch: boolean;
   dnsThroughTunnel: boolean;
   excludedCidrs: string[];
+  hasPrivateKey: boolean;
   rawConf: string;
   lastHandshakeAt: number | null;
   rxBytes: number;
@@ -365,11 +373,20 @@ export interface NetworkSettings {
   filteringMode: InterceptionMode;
   isFilterHttpsEnabled: boolean;
   filterEvCertificates: boolean;
+  firefoxNssTrust: boolean;
+  tls13Enabled: boolean;
+  echClientEnabled: boolean;
+  http3FilteringEnabled: boolean;
+  minimizeToTray: boolean;
   localProxyPort: number;
-  outboundProxyType: 'SystemDefault' | 'Direct' | 'Http' | 'Socks4' | 'Socks5';
+  outboundProxyType: 'SystemDefault' | 'Direct' | 'Http' | 'Https' | 'Socks4' | 'Socks5' | 'Http2';
+  outboundProxyHost: string;
   outboundProxyPort: number;
+  outboundProxyUsername: string;
+  hasOutboundProxyPassword: boolean;
   httpsExclusions: string[];
   evExclusions: string[];
+  rootCaInstalledAt: number;
 }
 
 export interface StatisticsSettings {
@@ -450,9 +467,16 @@ export interface FilterListInfo {
   category: 'ads' | 'privacy' | 'annoyances' | 'security' | 'dns' | 'regional';
   sourceUrl: string;
   enabled: boolean;
+  requiresConsent?: boolean;
   ruleCount: number;
   lastUpdated: number;
   sha256: string;
+}
+
+export interface GmStorageEntry {
+  key: string;
+  val: string;
+  updatedAt: number;
 }
 
 export interface UserScriptInfo {
@@ -462,7 +486,13 @@ export interface UserScriptInfo {
   description: string;
   enabled: boolean;
   matches: string[];
+  excludes?: string[];
   grants: string[];
+  connects?: string[];
+  sourceUrl?: string;
+  lastUpdated?: number;
+  code: string;
+  gmValues: GmStorageEntry[];
 }
 
 export interface AppInfoEntry {
@@ -474,6 +504,8 @@ export interface AppInfoEntry {
   filterTraffic: boolean;
   filterHttps: boolean;
   routeThroughTunnel: boolean;
+  isUserAdded?: boolean;
+  isStoreApp?: boolean;
   note?: string;
 }
 
@@ -486,29 +518,186 @@ export interface CommonStatistics {
   savedBytes: number;
 }
 
+export interface StatisticsTimePoint {
+  label: string;
+  blocked: number;
+  allowed: number;
+  dnsBlocked: number;
+}
+
+export interface StatisticsBreakdownItem {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: 'app' | 'executable' | 'company' | 'domain' | 'subdomain' | 'dns';
+  totalRequests: number;
+  blockedRequests: number;
+  savedBytes: number;
+  isTracker?: boolean;
+  relatedItems?: { label: string; count: number; blocked: number }[];
+}
+
+export interface DetailedStatistics {
+  period: Period;
+  summary: CommonStatistics;
+  blockRatioPct: number;
+  timeSeries: StatisticsTimePoint[];
+  apps: StatisticsBreakdownItem[];
+  executables: StatisticsBreakdownItem[];
+  companies: StatisticsBreakdownItem[];
+  domains: StatisticsBreakdownItem[];
+  subdomains: StatisticsBreakdownItem[];
+  dnsRequests: StatisticsBreakdownItem[];
+}
+
+export interface RuleTemplate {
+  templateId: string;
+  template: string;
+}
+
+export interface GeneratedRuleTemplates {
+  templates: RuleTemplate[];
+  allowedOptions: number;
+  requiredOptions: number;
+  suggestedOptions: number;
+  code: FilteringLogActionCode;
+}
+
+export interface InactiveReason {
+  linkText: string;
+  route: RouteName;
+  message: string;
+}
+
+export type PreviewType = 'none' | 'image' | 'text';
+
+/** Normalized 101-property LogRecordUI schema matching specs/07 §2.2. */
 export interface FilteringLogRecord {
+  // Identity & Timing (9)
   requestArgId: string;
   connectionId: number;
   requestId: number;
   processId: number;
   time: number;
+  startProcessRequestTime: number;
+  startProcessRequestTimeString: string;
   elapsedMs: number;
-  url: string;
-  host: string;
+  processRequestElapsedString: string;
+
+  // App & Process (4)
+  appExecutable: string;
   appPath: string;
+  process: string;
+  isProxyClientPath: boolean;
+
+  // Request / Response (18)
+  url: string;
+  name: string;
+  host: string;
+  source?: string;
+  redirectUrl?: string;
   method: string;
   protocolType: string;
-  contentType: ContentTypeUI;
-  isThirdParty: boolean;
-  isDnsBased: boolean;
-  logRecordType: LogRecordType;
-  blockType: LogRecordBlockType;
-  rule?: string;
-  source?: string;
-  dnsAnswer?: string;
-  dnsUpstream?: string;
+  remoteIpAddress?: string;
   statusCode: number;
+  statusDescription?: string;
+  statusString?: string;
+  requestSizeBytes: number;
+  responseSizeBytes: number;
+  size: string;
+  requestHeaders: Record<string, string>;
+  requestHeadersString: string;
+  responseHeaders: Record<string, string>;
+  responseHeadersString: string;
+
+  // Content & Element Preview (5)
+  contentType: ContentTypeUI;
+  typeName: string;
+  contentTypeString: string;
+  elementContentOverview?: string;
+  elementContent?: string;
+
+  // Extra preview payload helpers for Phase 3 Preview tab
+  previewType?: PreviewType;
+  previewBody?: string;
+  previewImageDimensions?: { width: number; height: number };
+
+  // TLS / Certificate / ECH (12)
+  hasTlsInfo: boolean;
   tlsVersion?: string;
+  cipher?: string;
+  certificateIssuer?: string;
+  encryptedClientHelloEnabled: boolean;
+  echStateText?: string;
+  tooltipCertificateCipherFirst?: string;
+  tooltipCertificateCipherSecond?: string;
+  tooltipCertificateClientHello?: string;
+  tooltipCertificateIssuerFirst?: string;
+  tooltipCertificateIssuerSecond?: string;
+  tooltipCertificateProtocolVersion?: string;
+
+  // DNS Fields (4)
+  dnsAnswer?: string;
+  dnsStatus?: string;
+  dnsType?: string;
+  dnsUpstream?: string;
+
+  // Cookies & Stealth (4)
+  originalCookie?: string;
+  modifiedCookie?: string;
+  appliedStealthModeOptions: number;
+  appliedStealthModeOptionsString?: string;
+
+  // Status / Classification Flags (18)
+  logRecordType: LogRecordType;
+  postAppliedLogRecordType?: LogRecordType | null;
+  usePostAppliedLogRecordType: boolean;
+  blockType: LogRecordBlockType;
+  recordTypeDescription?: string;
+  summary?: string;
+  isRecordShown: boolean;
+  isBlockedOrHtmlRemoved: boolean;
+  isConnectionBased: boolean;
+  isContentFilterRuleBased: boolean;
+  isCookieBased: boolean;
+  isCspBased: boolean;
+  isDnsBased: boolean;
+  isFromCache: boolean;
+  isHttpsFilteringEnabled: boolean;
+  isOutboundProxyUsed: boolean;
+  isReplaceBased: boolean;
+  isThirdParty: boolean;
+
+  // Fired Rule Metadata (11)
+  rule?: string;
+  rules?: string;
+  ruleUI?: string;
+  ruleItems: string[];
+  isRulesAvailable: boolean;
+  isFiltersAvailable: boolean;
+  firedFilterId?: number;
+  firedFilter?: string;
+  filterOnly?: string;
+  language?: string;
+  isUserRule?: boolean;
+
+  // Fired Rule Lists (16)
+  firedBadFilterRules: string[];
+  firedBasicContentRules: string[];
+  firedContentRules: string[];
+  firedCookieRules: string[];
+  firedCspRules: string[];
+  firedExtensionRules: string[];
+  firedHlsRules: string[];
+  firedJsonPruneRules: string[];
+  firedPermissionsRules: string[];
+  firedReferrerPolicyRules: string[];
+  firedRemoveHeaderRules: string[];
+  firedRemoveParamRules: string[];
+  firedReplaceRules: string[];
+  firedStealthRules: string[];
+  firedUrlTransformRules: string[];
+  firedXmlPruneRules: string[];
 }
 
 export interface UpdateInfo {
@@ -534,6 +723,9 @@ export interface SieveWireSettings {
   filterLists: FilterListInfo[];
   userRulesHttp: string[];
   userRulesDns: string[];
+  disabledUserRulesHttp: string[];
+  disabledUserRulesDns: string[];
+  disabledFilterRules: Record<string, string[]>;
   userscripts: UserScriptInfo[];
   apps: AppInfoEntry[];
   parentalAllowlist: string[];
@@ -557,4 +749,5 @@ export type ServiceEvent =
   | { type: 'WireGuardStateChanged'; enabled: boolean }
   | { type: 'StatisticsUpdated'; stats: CommonStatistics }
   | { type: 'NewFilteringLogRecord'; record: FilteringLogRecord }
+  | { type: 'FilteringLogDebugChanged'; active: boolean; developerModeFlags: number }
   | { type: 'SettingsResetToDefault' };

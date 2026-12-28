@@ -22,17 +22,17 @@
         "center": true
       }
     ],
-    "trayIcon": {
-      "id": "sievewire-tray",
-      "tooltip": "SieveWire"
-    },
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": ["nsis", "msi"],
+    "externalBin": [
+      "binaries/sievewire-svc",
+      "binaries/sievewire-host"
+    ],
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"

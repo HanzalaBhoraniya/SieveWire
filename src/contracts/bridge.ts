@@ -3,12 +3,15 @@ import {
   AntiDpiConfiguration,
   AppInfoEntry,
   CommonStatistics,
+  DetailedStatistics,
   DnsServerEntry,
   DnsSettings,
   FilterListInfo,
   FilteringLogActionCode,
   FilteringLogRecord,
   GeneralSettings,
+  GeneratedRuleTemplates,
+  GmStorageEntry,
   InterceptionMode,
   NetworkSettings,
   OperationResult,
@@ -22,7 +25,9 @@ import {
   StatisticsSettings,
   StealthModeSettings,
   TrackingSettingsLevel,
+  UpdateChannel,
   UpdateInfo,
+  UpdateState,
   UserScriptInfo,
   WindowsAdvancedSettings,
   WindowsPrivacyKey,
@@ -55,6 +60,13 @@ export interface SieveWireBridge {
     setSettings(patch: Partial<ProtectionSettings>): Promise<OperationResult>;
     getFilterLists(): Promise<FilterListInfo[]>;
     toggleFilterList(id: string, enabled: boolean): Promise<OperationResult>;
+    addCustomSubscription(
+      name: string,
+      sourceUrl: string,
+      category: FilterListInfo['category'],
+      requiresConsent?: boolean
+    ): Promise<OperationResult>;
+    removeFilterList(id: string): Promise<OperationResult>;
     checkForFilterUpdates(): Promise<FilterListInfo[]>;
   };
 
@@ -77,6 +89,9 @@ export interface SieveWireBridge {
   parentalControl: {
     getSettings(): Promise<ParentalControlSettings>;
     setSettings(patch: Partial<ParentalControlSettings>): Promise<OperationResult>;
+    setPassword(password: string): Promise<OperationResult>;
+    verifyPassword(password: string): Promise<boolean>;
+    clearPassword(): Promise<OperationResult>;
     getAllowlist(): Promise<string[]>;
     getBlocklist(): Promise<string[]>;
     setAllowlist(domains: string[]): Promise<OperationResult>;
@@ -96,6 +111,7 @@ export interface SieveWireBridge {
     selectServer(uid: string): Promise<OperationResult>;
     addOrEditServer(server: DnsServerEntry): Promise<OperationResult>;
     deleteServer(uid: string): Promise<OperationResult>;
+    testUpstream(server: DnsServerEntry): Promise<{ ok: boolean; latencyMs: number; error?: string }>;
   };
 
   antiDpi: {
@@ -113,11 +129,20 @@ export interface SieveWireBridge {
   extensions: {
     getUserscripts(): Promise<UserScriptInfo[]>;
     toggleUserscript(id: string, enabled: boolean): Promise<OperationResult>;
+    saveUserscript(script: UserScriptInfo): Promise<OperationResult>;
+    addUserscript(script: UserScriptInfo): Promise<OperationResult>;
+    deleteUserscript(id: string): Promise<OperationResult>;
+    checkUpdates(): Promise<OperationResult>;
+    upsertGmValue(scriptId: string, entry: GmStorageEntry): Promise<OperationResult>;
+    deleteGmValue(scriptId: string, key: string): Promise<OperationResult>;
+    clearGmValues(scriptId: string): Promise<OperationResult>;
   };
 
   network: {
     getSettings(): Promise<NetworkSettings>;
     setSettings(patch: Partial<NetworkSettings>): Promise<OperationResult>;
+    setHttpsExclusions(domains: string[]): Promise<OperationResult>;
+    setEvExclusions(domains: string[]): Promise<OperationResult>;
     reinstallCertificate(): Promise<OperationResult>;
   };
 
@@ -127,6 +152,9 @@ export interface SieveWireBridge {
     setFilterAllStatus(filterTraffic: boolean): Promise<OperationResult>;
     setRouteAllStatus(routeThroughTunnel: boolean): Promise<OperationResult>;
     setFilterUnknownApps(enabled: boolean): Promise<OperationResult>;
+    addCustomApp(name: string, path: string, category?: AppInfoEntry['category']): Promise<OperationResult>;
+    removeApp(uid: string): Promise<OperationResult>;
+    resetAppToDefaults(uid: string): Promise<OperationResult>;
     resetToDefaults(): Promise<OperationResult>;
   };
 
@@ -140,24 +168,35 @@ export interface SieveWireBridge {
     setSettings(settings: StatisticsSettings): Promise<OperationResult>;
     getCommonStatistic(period: Period): Promise<CommonStatistics>;
     getDnsStatistics(period: Period): Promise<CommonStatistics>;
+    getDetailedStatistics(period: Period): Promise<DetailedStatistics>;
     clearStatistics(): Promise<OperationResult>;
   };
 
   filteringLog: {
     setActive(active: boolean): Promise<OperationResult>;
+    getDebugFlags(): Promise<number>;
     getRecentRecords(limit?: number): Promise<FilteringLogRecord[]>;
+    simulateBurst(count?: number): Promise<FilteringLogRecord[]>;
     clearRecords(): Promise<OperationResult>;
+    getRuleTemplates(record: FilteringLogRecord, action: FilteringLogActionCode): Promise<GeneratedRuleTemplates>;
     generateRule(record: FilteringLogRecord, action: FilteringLogActionCode, options: RuleGenerationOptions): Promise<string>;
+    generateRuleFromTemplate(template: string, options: number, record: FilteringLogRecord): Promise<string>;
+    processPostApplyRules(ruleText: string, action: FilteringLogActionCode): Promise<FilteringLogRecord[]>;
   };
 
   filterEditor: {
     getUserRules(scope: 'http' | 'dns'): Promise<string[]>;
     saveUserRules(scope: 'http' | 'dns', rules: string[]): Promise<OperationResult>;
+    getDisabledRules(scopeOrFilterId: string): Promise<string[]>;
+    saveDisabledRules(scopeOrFilterId: string, disabledRules: string[]): Promise<OperationResult>;
+    getFilterListRules(filterId: string): Promise<string[]>;
   };
 
   updates: {
     getUpdateInfo(): Promise<UpdateInfo>;
     checkForUpdates(): Promise<UpdateInfo>;
+    setChannel(channel: UpdateChannel): Promise<OperationResult>;
+    simulateUpdateState(state: UpdateState): Promise<UpdateInfo>;
   };
 
   settings: {

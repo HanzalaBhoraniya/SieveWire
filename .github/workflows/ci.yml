@@ -1,0 +1,65 @@
+name: SieveWire CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  frontend:
+    name: Frontend Build & Clean-Room Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Verify clean-room branding and IP hygiene
+        run: |
+          if grep -rniE 'adguard|adtidy|208\.54\.104\.184' src crates src-tauri extension; then
+            echo "Clean-room scan failed: forbidden branding or hardcoded IP found."
+            exit 1
+          fi
+          echo "CLEAN_BRANDING_AND_IP_CHECK"
+
+      - name: Optional secret scan (gitleaks)
+        continue-on-error: true
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  rust-windows:
+    name: Rust Workspace Check & Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check Rust workspace
+        run: cargo check --workspace
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace

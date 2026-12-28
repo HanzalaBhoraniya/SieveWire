@@ -6,6 +6,124 @@ import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
 import { HomeView } from './components/HomeView';
 import { RoutePlaceholderView } from './components/RoutePlaceholderView';
+import { OnboardingWizard } from './components/OnboardingWizard';
+import { ProtectionHubView } from './components/views/ProtectionHubView';
+import { TrackingStealthView } from './components/views/TrackingStealthView';
+import { DnsProtectionView } from './components/views/DnsProtectionView';
+import { AntiDpiAndTunnelView } from './components/views/AntiDpiAndTunnelView';
+import { AppsManagementView } from './components/views/AppsManagementView';
+import { SettingsSuiteView } from './components/views/SettingsSuiteView';
+import { FilteringLogView } from './components/views/FilteringLogView';
+import { FilterRulesEditorView } from './components/views/FilterRulesEditorView';
+import { ExtensionsManagerView } from './components/views/ExtensionsManagerView';
+import { StatisticsView } from './components/views/StatisticsView';
+
+function renderRoute(route: RouteName) {
+  switch (route) {
+    case RouteName.Home:
+      return <HomeView />;
+
+    // Protection Hub & Modules
+    case RouteName.Protection:
+    case RouteName.ProtectionAdBlocking:
+    case RouteName.ProtectionLanguageSpecificAdBlocking:
+    case RouteName.ProtectionAnnoyanceBlocking:
+    case RouteName.ProtectionBrowsingSecurity:
+    case RouteName.ProtectionParentalControl:
+    case RouteName.ProtectionParentalControlAllowlist:
+    case RouteName.ProtectionParentalControlBlocklist:
+      return <ProtectionHubView route={route} />;
+
+    // Tracking Protection / Stealth Mode
+    case RouteName.ProtectionTrackingProtection:
+    case RouteName.ProtectionTrackingProtectionCustomSettings:
+    case RouteName.ProtectionSelfDestructionFirstPartyCookies:
+    case RouteName.ProtectionSelfDestructionThirdPartyCookies:
+    case RouteName.ProtectionHideRefererFromThirdParties:
+    case RouteName.ProtectionHideYourUserAgent:
+    case RouteName.ProtectionMaskYourIpAddress:
+      return <TrackingStealthView route={route} />;
+
+    // DNS Protection
+    case RouteName.ProtectionDnsProtection:
+    case RouteName.ProtectionDnsServer:
+    case RouteName.ProtectionDnsServerDetails:
+    case RouteName.ProtectionEditDnsServer:
+    case RouteName.ProtectionDnsFilters:
+    case RouteName.ProtectionDnsAllowlist:
+    case RouteName.ProtectionDnsBlocklist:
+      return <DnsProtectionView route={route} />;
+
+    // Anti-DPI & WireGuard Tunnel
+    case RouteName.ProtectionProtectAgainstDpi:
+    case RouteName.ProtectionProtectAgainstDpiClientHelloSplit:
+    case RouteName.ProtectionProtectAgainstDpiHttpSplit:
+    case RouteName.ProtectionTunnel:
+      return <AntiDpiAndTunnelView route={route} />;
+
+    // Apps Management
+    case RouteName.AppsManagement:
+    case RouteName.AppsManagementSeparateApp:
+      return <AppsManagementView route={route} />;
+
+    // Settings, Windows Privacy, Advanced & Updates
+    case RouteName.Settings:
+    case RouteName.SettingsApp:
+    case RouteName.SettingsNetwork:
+    case RouteName.SettingsNetworkDriver:
+    case RouteName.SettingsHttpsFiltering:
+    case RouteName.SettingsWebsiteAllowlist:
+    case RouteName.SettingsWebsiteEvExclusions:
+    case RouteName.SettingsFilterEvCertificate:
+    case RouteName.SettingsAppFilterProxy:
+    case RouteName.SettingsWindowsPrivacy:
+    case RouteName.SettingsAdvanced:
+    case RouteName.SettingsAdvancedExcludeAppsFromFiltering:
+    case RouteName.SettingsAdvancedExcludeIpRangesFromFiltering:
+    case RouteName.SettingsAdvancedTcpKeepaliveForOutgoingSockets:
+    case RouteName.SettingsAdvancedFragmentationDelay:
+    case RouteName.SettingsAdvancedUseFallbackDnsServers:
+    case RouteName.SettingsAdvancedCustomBootstrapAddresses:
+    case RouteName.SettingsAdvancedBlockingModeForDnsRules:
+    case RouteName.SettingsAdvancedExcludedWifiNetworks:
+    case RouteName.SettingsAdvancedFilterSecureDns:
+    case RouteName.SettingsImport:
+    case RouteName.Updates:
+    case RouteName.SettingsAbout:
+      return <SettingsSuiteView route={route} />;
+
+    // Phase 3 Power-User Views
+    case RouteName.FilteringLog:
+      return <FilteringLogView />;
+
+    case RouteName.ProtectionAdBlockingUserRules:
+    case RouteName.ProtectionAdBlockingUserRulesAddOrEdit:
+    case RouteName.ProtectionDnsUserRules:
+    case RouteName.ProtectionDnsUserRulesAddOrEdit:
+      return <FilterRulesEditorView route={route} />;
+
+    case RouteName.ProtectionExtensions:
+      return <ExtensionsManagerView />;
+
+    case RouteName.Statistics:
+    case RouteName.StatisticsApps:
+    case RouteName.StatisticsApp:
+    case RouteName.StatisticsExecutables:
+    case RouteName.StatisticsExecutable:
+    case RouteName.StatisticsCompanies:
+    case RouteName.StatisticsCompany:
+    case RouteName.StatisticsDomains:
+    case RouteName.StatisticsDomain:
+    case RouteName.StatisticsSubdomains:
+    case RouteName.StatisticsSubdomain:
+    case RouteName.StatisticsDnsRequests:
+      return <StatisticsView route={route} />;
+
+    // Minor informational routes remain clean placeholders
+    default:
+      return <RoutePlaceholderView route={route} />;
+  }
+}
 
 export default function App() {
   const { initialized, activeRoute, settings, hydrate, setCommandOpen, setTheme } = useAppStore();
@@ -49,14 +167,11 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {activeRoute === RouteName.Home ? (
-            <HomeView />
-          ) : (
-            <RoutePlaceholderView route={activeRoute} />
-          )}
+          {renderRoute(activeRoute)}
         </main>
       </div>
       <CommandPalette />
+      <OnboardingWizard />
     </div>
   );
 }

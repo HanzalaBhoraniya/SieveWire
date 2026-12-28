@@ -4,5 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# Enable when integrating native boringtun cryptographic tunnel loop on Windows
+wireguard = []
+
 [dependencies]
+base64.workspace = true
+ipnet.workspace = true
+serde.workspace = true
 sievewire-core = { path = "../sievewire-core" }
+thiserror.workspace = true

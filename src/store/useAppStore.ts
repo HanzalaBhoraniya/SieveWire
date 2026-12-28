@@ -17,6 +17,9 @@ interface AppStoreState {
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   commandOpen: boolean;
+  wizardOpen: boolean;
+  selectedAppUid: string | null;
+  selectedDnsUid: string | null;
   protectionState: ProtectionState;
   settings: SieveWireSettings | null;
   stats: CommonStatistics | null;
@@ -28,6 +31,9 @@ interface AppStoreState {
   toggleSidebarCollapsed: () => void;
   setMobileNavOpen: (open: boolean) => void;
   setCommandOpen: (open: boolean) => void;
+  setWizardOpen: (open: boolean) => void;
+  setSelectedAppUid: (uid: string | null) => void;
+  setSelectedDnsUid: (uid: string | null) => void;
 
   toggleProtection: () => Promise<void>;
   setInterceptionMode: (mode: InterceptionMode) => Promise<void>;
@@ -58,6 +64,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   sidebarCollapsed: false,
   mobileNavOpen: false,
   commandOpen: false,
+  wizardOpen: false,
+  selectedAppUid: null,
+  selectedDnsUid: null,
   protectionState: ProtectionState.Filter,
   settings: null,
   stats: null,
@@ -101,6 +110,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   toggleSidebarCollapsed: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
   setCommandOpen: (open) => set({ commandOpen: open }),
+  setWizardOpen: (open) => set({ wizardOpen: open }),
+  setSelectedAppUid: (uid) => set({ selectedAppUid: uid }),
+  setSelectedDnsUid: (uid) => set({ selectedDnsUid: uid }),
 
   toggleProtection: async () => {
     const current = get().protectionState;

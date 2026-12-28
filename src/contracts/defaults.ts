@@ -129,6 +129,7 @@ export function createDefaultSettings(): SieveWireSettings {
         stripUrl: false,
         hideSearchQueries: false,
         removeReferrerFromThirdPartyRequests: false,
+        hideRefererCustomUrl: '',
         hideUserAgent: false,
         customUserAgent: '',
         hideIp: false,
@@ -153,11 +154,20 @@ export function createDefaultSettings(): SieveWireSettings {
       filteringMode: 'Wintun',
       isFilterHttpsEnabled: true,
       filterEvCertificates: false,
+      firefoxNssTrust: true,
+      tls13Enabled: true,
+      echClientEnabled: true,
+      http3FilteringEnabled: false,
+      minimizeToTray: true,
       localProxyPort: 49037,
       outboundProxyType: 'SystemDefault',
+      outboundProxyHost: '',
       outboundProxyPort: 8080,
+      outboundProxyUsername: '',
+      hasOutboundProxyPassword: false,
       httpsExclusions: ['login.microsoftonline.com', 'update.googleapis.com'],
       evExclusions: [],
+      rootCaInstalledAt: now - 86_400_000,
     },
     dnsSettings: {
       isEnabled: true,
@@ -173,6 +183,11 @@ export function createDefaultSettings(): SieveWireSettings {
       stripEch: false,
       stripH3Alpn: false,
       enableDns64: false,
+      parallelUpstreamQueries: false,
+      fallbackDomains: ['lan', 'local', 'home.arpa'],
+      bootstrapIps: ['1.1.1.1', '9.9.9.9'],
+      dnsAllowlist: [],
+      dnsBlocklist: [],
       blockedResponseTtlSec: 900,
     },
     wireGuardSettings: {
@@ -187,6 +202,7 @@ export function createDefaultSettings(): SieveWireSettings {
       killSwitch: true,
       dnsThroughTunnel: true,
       excludedCidrs: ['10.0.0.0/8', '192.168.0.0/16'],
+      hasPrivateKey: false,
       rawConf: `[Interface]\nPrivateKey = <insert-private-key>\nAddress = 10.7.0.2/32\nDNS = 127.0.0.1\nMTU = 1420\n\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.net:51820\nPersistentKeepalive = 25`,
       lastHandshakeAt: null,
       rxBytes: 0,
@@ -205,8 +221,8 @@ export function createDefaultSettings(): SieveWireSettings {
       theme: 'system',
     },
     wizardSettings: {
-      isWizardNeeded: false,
-      lastCompletedStep: WizardRouteName.Finish,
+      isWizardNeeded: true,
+      lastCompletedStep: WizardRouteName.Unknown,
     },
     advancedSettings: {
       FilteringExcludePath: '',
@@ -258,25 +274,108 @@ export function createDefaultSettings(): SieveWireSettings {
     ],
     filterLists: [
       { id: 'easylist', name: 'EasyList', category: 'ads', sourceUrl: 'https://easylist.to/easylist/easylist.txt', enabled: true, ruleCount: 68420, lastUpdated: now - 3600000, sha256: '4a7f9c2e11d803b49f621e0a3c4581de' },
+      { id: 'community-base', name: 'Community Base Filter (public mirror)', category: 'ads', sourceUrl: 'https://raw.githubusercontent.com/nice-filters/community-base/main/base.txt', enabled: true, ruleCount: 91240, lastUpdated: now - 3000000, sha256: '6f2a1d8c3e7b4059a8c1d2e3f4b5a6c7' },
       { id: 'easyprivacy', name: 'EasyPrivacy', category: 'privacy', sourceUrl: 'https://easylist.to/easylist/easyprivacy.txt', enabled: true, ruleCount: 51280, lastUpdated: now - 4200000, sha256: '9c18a4e05f7d22091b4c8e73a615f2d0' },
-      { id: 'fanboy-annoyances', name: "Fanboy's Annoyance List", category: 'annoyances', sourceUrl: 'https://easylist.to/easylist/fanboy-annoyance.txt', enabled: false, ruleCount: 79340, lastUpdated: now - 7200000, sha256: '7e3d1b0a8f4c6e92d50a1b7c3e4f8a29' },
+      { id: 'fanboy-annoyances', name: "Fanboy's Annoyance List", category: 'annoyances', sourceUrl: 'https://easylist.to/easylist/fanboy-annoyance.txt', enabled: false, requiresConsent: true, ruleCount: 79340, lastUpdated: now - 7200000, sha256: '7e3d1b0a8f4c6e92d50a1b7c3e4f8a29' },
+      { id: 'oisd-small', name: 'OISD Small', category: 'dns', sourceUrl: 'https://small.oisd.nl/', enabled: false, ruleCount: 58210, lastUpdated: now - 2100000, sha256: '1a3b5c7d9e0f2a4b6c8d0e2f4a6b8c0d' },
       { id: 'oisd-big', name: 'OISD Big', category: 'dns', sourceUrl: 'https://big.oisd.nl/', enabled: true, ruleCount: 243810, lastUpdated: now - 1800000, sha256: '2b8f4e1c9d0a7b6e3f5c8a1d4b7e0f2a' },
       { id: 'hagezi-normal', name: 'HaGeZi Multi Normal', category: 'dns', sourceUrl: 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/multi.txt', enabled: true, ruleCount: 162940, lastUpdated: now - 2400000, sha256: '5d2a8c4e1f7b9036a4e2c8d1f5b7a9c3' },
       { id: 'stevenblack', name: 'StevenBlack Unified Hosts', category: 'dns', sourceUrl: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts', enabled: false, ruleCount: 138400, lastUpdated: now - 10800000, sha256: 'c4e6a8b0d2f416385a7c9e0b2d4f6a8c' },
     ],
-    userRulesHttp: ['||telemetry.example-vendor.com^$important', '@@||docs.github.com^$document'],
-    userRulesDns: ['||metrics.vendor-cloud.invalid^$important'],
+    userRulesHttp: [
+      '! SieveWire HTTP User Rules',
+      '||telemetry.example-vendor.com^$important',
+      '@@||docs.github.com^$document',
+      'example-news.org##.newsletter-overlay',
+    ],
+    userRulesDns: [
+      '! SieveWire DNS User Rules',
+      '||metrics.vendor-cloud.invalid^$important',
+      '||ads.internal-probe.invalid^$dnsrewrite=NXDOMAIN',
+    ],
+    disabledUserRulesHttp: [],
+    disabledUserRulesDns: [],
+    disabledFilterRules: {},
     userscripts: [
-      { id: 'us-redirect-cleaner', name: 'Redirect Link Cleaner', version: '1.0.0', description: 'Unwraps outbound redirect tracking links.', enabled: true, matches: ['https://*/*'], grants: ['GM_getValue', 'GM_setValue'] },
+      {
+        id: 'us-redirect-cleaner',
+        name: 'Clean Link Helper',
+        version: '1.2.0',
+        description: 'Unwraps outbound redirect tracking links and strips utm_* parameters.',
+        enabled: true,
+        matches: ['https://*/*'],
+        excludes: ['https://*.bank.invalid/*'],
+        grants: ['GM_getValue', 'GM_setValue'],
+        connects: ['self'],
+        lastUpdated: now - 86_400_000,
+        code: `// ==UserScript==
+// @name         Clean Link Helper
+// @version      1.2.0
+// @description  Unwraps outbound redirect tracking links and strips utm_* parameters.
+// @match        https://*/*
+// @exclude      https://*.bank.invalid/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @connect      self
+// ==/UserScript==
+
+(() => {
+  const stripParams = GM_getValue('stripParams', ['utm_source', 'utm_medium', 'fbclid']);
+  for (const a of document.querySelectorAll('a[href]')) {
+    try {
+      const url = new URL(a.href);
+      stripParams.forEach((p) => url.searchParams.delete(p));
+      a.href = url.toString();
+    } catch {}
+  }
+})();`,
+        gmValues: [
+          { key: 'stripParams', val: '["utm_source","utm_medium","fbclid"]', updatedAt: now - 7_200_000 },
+          { key: 'cleanedCount', val: '142', updatedAt: now - 120_000 },
+        ],
+      },
+      {
+        id: 'us-dark-reader-helper',
+        name: 'Reader Contrast Helper',
+        version: '0.9.4',
+        description: 'Lightweight open-source contrast helper stub for bright documentation pages.',
+        enabled: false,
+        matches: ['https://docs.example.org/*', 'https://wiki.example.org/*'],
+        excludes: [],
+        grants: ['GM_getValue', 'GM_setValue', 'GM_addStyle'],
+        connects: [],
+        lastUpdated: now - 172_800_000,
+        code: `// ==UserScript==
+// @name         Reader Contrast Helper
+// @version      0.9.4
+// @description  Lightweight open-source contrast helper stub for bright documentation pages.
+// @match        https://docs.example.org/*
+// @match        https://wiki.example.org/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addStyle
+// ==/UserScript==
+
+(() => {
+  const enabled = GM_getValue('dimStrength', '0.92');
+  GM_addStyle(\`html { filter: brightness(\${enabled}); }\`);
+})();`,
+        gmValues: [
+          { key: 'dimStrength', val: '0.92', updatedAt: now - 86_400_000 },
+        ],
+      },
     ],
     apps: [
       { uid: 'chrome', name: 'Google Chrome', executable: 'chrome.exe', path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', category: 'Browser', filterTraffic: true, filterHttps: true, routeThroughTunnel: true },
-      { uid: 'firefox', name: 'Mozilla Firefox', executable: 'firefox.exe', path: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', category: 'Browser', filterTraffic: true, filterHttps: true, routeThroughTunnel: true },
       { uid: 'edge', name: 'Microsoft Edge', executable: 'msedge.exe', path: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', category: 'Browser', filterTraffic: true, filterHttps: true, routeThroughTunnel: true },
-      { uid: 'tor', name: 'Tor Browser', executable: 'firefox.exe', path: '%USERPROFILE%\\Desktop\\Tor Browser\\Browser\\firefox.exe', category: 'Browser', filterTraffic: false, filterHttps: false, routeThroughTunnel: false, note: 'HTTPS filtering disabled by default' },
+      { uid: 'firefox', name: 'Mozilla Firefox', executable: 'firefox.exe', path: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', category: 'Browser', filterTraffic: true, filterHttps: true, routeThroughTunnel: true },
+      { uid: 'tor', name: 'Tor Browser', executable: 'firefox.exe', path: '%USERPROFILE%\\Desktop\\Tor Browser\\Browser\\firefox.exe', category: 'Browser', filterTraffic: false, filterHttps: false, routeThroughTunnel: false, note: 'HTTPS filtering disabled by default to preserve onion routing.' },
       { uid: 'discord', name: 'Discord', executable: 'Discord.exe', path: '%LOCALAPPDATA%\\Discord\\Discord.exe', category: 'Messaging', filterTraffic: false, filterHttps: false, routeThroughTunnel: false },
+      { uid: 'spotify', name: 'Spotify', executable: 'Spotify.exe', path: '%APPDATA%\\Spotify\\Spotify.exe', category: 'Media', filterTraffic: true, filterHttps: true, routeThroughTunnel: false },
+      { uid: 'vscode', name: 'Visual Studio Code', executable: 'Code.exe', path: '%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe', category: 'Dev Tool', filterTraffic: false, filterHttps: false, routeThroughTunnel: false },
+      { uid: 'wt-uwp', name: 'Windows Terminal', executable: 'WindowsTerminal.exe', path: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal\\WindowsTerminal.exe', category: 'Dev Tool', filterTraffic: false, filterHttps: false, routeThroughTunnel: false, isStoreApp: true, note: 'Microsoft Store / UWP package' },
     ],
-    parentalAllowlist: [],
+    parentalAllowlist: ['khanacademy.org', 'wikipedia.org'],
     parentalBlocklist: [],
     filterUnknownAppsByDefault: true,
   };

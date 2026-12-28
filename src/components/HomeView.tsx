@@ -1,5 +1,14 @@
-import { ArrowRight, Globe, Layers, Lock, Shield, ShieldOff } from 'lucide-react';
-import { ProtectionState, RouteName } from '../contracts';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Globe, Layers, Lock, Shield, ShieldOff, Sparkles, X } from 'lucide-react';
+import { Area, AreaChart, ResponsiveContainer } from 'recharts';
+import {
+  type DetailedStatistics,
+  Period,
+  ProtectionState,
+  RouteName,
+  WizardRouteName,
+  sieveWireBridge,
+} from '../contracts';
 import { useAppStore } from '../store/useAppStore';
 
 export function HomeView() {
@@ -11,6 +20,7 @@ export function HomeView() {
     setInterceptionMode,
     toggleWireGuard,
     navigate,
+    setWizardOpen,
   } = useAppStore();
 
   const isActive = protectionState === ProtectionState.Filter;
@@ -18,11 +28,59 @@ export function HomeView() {
     (stats?.blockedAds ?? 0) + (stats?.blockedTrackers ?? 0) + (stats?.blockedDns ?? 0);
   const mode = settings?.networkSettings.filteringMode ?? 'Wintun';
   const tunnelEnabled = settings?.wireGuardSettings.enabled ?? false;
+  const hasWgKey = settings?.wireGuardSettings.hasPrivateKey ?? false;
   const dnsServer = settings?.dnsSettings.selectedDnsServer;
   const enabledListCount = settings?.filterLists.filter((f) => f.enabled).length ?? 0;
+  const showWizardBanner = settings?.wizardSettings.isWizardNeeded ?? false;
+  const [dailyStats, setDailyStats] = useState<DetailedStatistics | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void sieveWireBridge.statistics.getDetailedStatistics(Period.Day).then((data) => {
+      if (active) setDailyStats(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stats?.blockedAds, stats?.blockedTrackers, stats?.blockedDns]);
 
   return (
     <div className="space-y-6">
+      {showWizardBanner && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--sw-border)] bg-[var(--sw-surface)] px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Sparkles className="w-4 h-4 shrink-0 text-[var(--sw-accent)]" />
+            <div className="text-xs text-[var(--sw-ink)] leading-snug">
+              <span className="font-semibold">First-time setup available.</span>{' '}
+              <span className="text-[var(--sw-ink-muted)]">
+                Walk through the 8-step wizard to review ad, tracker, security, and HTTPS defaults.
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setWizardOpen(true)}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--sw-accent)] text-white cursor-pointer"
+            >
+              Launch Wizard
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void sieveWireBridge.settings.setWizardSettings({
+                  isWizardNeeded: false,
+                  lastCompletedStep: WizardRouteName.Finish,
+                })
+              }
+              className="p-1.5 rounded-lg text-[var(--sw-ink-muted)] hover:text-[var(--sw-ink)] cursor-pointer"
+              aria-label="Dismiss setup banner"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Master Protection Control */}
       <section className="rounded-xl p-6 sm:p-7 sw-panel">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -67,20 +125,50 @@ export function HomeView() {
       {/* Live Status Grid */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* Blocked Today */}
-        <div className="flex flex-col justify-between rounded-xl p-5 sw-panel">
-          <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => navigate(RouteName.Statistics)}
+          className="group flex flex-col justify-between rounded-xl p-5 text-start transition-colors hover:border-[var(--sw-accent)] sw-panel cursor-pointer"
+        >
+          <div className="flex w-full items-center justify-between">
             <span className="text-xs font-medium sw-muted">Blocked today</span>
-            <Shield className="h-4 w-4 sw-muted" />
+            <span className="font-mono text-[11px] font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {dailyStats ? `${dailyStats.blockRatioPct.toFixed(1)}% ratio` : 'View stats'}
+            </span>
           </div>
-          <div className="mt-4">
-            <p className="font-mono text-2xl font-semibold tabular-nums">
-              {blockedToday.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs sw-muted tabular-nums">
-              {stats?.blockedAds ?? 0} ads · {stats?.blockedTrackers ?? 0} trackers · {stats?.blockedDns ?? 0} DNS
-            </p>
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-mono text-2xl font-semibold tabular-nums">
+                {blockedToday.toLocaleString()}
+              </p>
+              <p className="mt-1 truncate text-xs sw-muted tabular-nums">
+                {stats?.blockedAds ?? 0} ads · {stats?.blockedTrackers ?? 0} trk · {stats?.blockedDns ?? 0} DNS
+              </p>
+            </div>
+            {dailyStats && dailyStats.timeSeries.length > 1 && (
+              <div className="h-10 w-24 shrink-0" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={dailyStats.timeSeries} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+                    <defs>
+                      <linearGradient id="swHomeSpark" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--sw-accent)" stopOpacity={0.32} />
+                        <stop offset="100%" stopColor="var(--sw-accent)" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <Area
+                      type="monotone"
+                      dataKey="blocked"
+                      stroke="var(--sw-accent)"
+                      strokeWidth={1.75}
+                      fill="url(#swHomeSpark)"
+                      isAnimationActive={false}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
-        </div>
+        </button>
 
         {/* Active DNS */}
         <div className="flex flex-col justify-between rounded-xl p-5 sw-panel">
@@ -148,15 +236,21 @@ export function HomeView() {
             </div>
             <button
               type="button"
-              onClick={() => toggleWireGuard()}
-              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              onClick={() => {
+                if (!tunnelEnabled && !hasWgKey) {
+                  navigate(RouteName.ProtectionTunnel);
+                } else {
+                  void toggleWireGuard();
+                }
+              }}
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 tunnelEnabled
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                   : 'border hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
               style={tunnelEnabled ? undefined : { borderColor: 'var(--sw-border)' }}
             >
-              {tunnelEnabled ? 'Disable' : 'Enable'}
+              {tunnelEnabled ? 'Disable' : hasWgKey ? 'Enable' : 'Configure'}
             </button>
           </div>
         </div>
@@ -167,7 +261,7 @@ export function HomeView() {
         <div className="px-6 py-4" style={{ borderBottom: '1px solid var(--sw-border)' }}>
           <h3 className="text-sm font-semibold">Workspace routes</h3>
           <p className="mt-0.5 text-xs sw-muted">
-            Phase 1 shell routes wired to typed <code className="font-mono">SieveWireBridge</code> contracts.
+            Core privacy, DNS, WireGuard, and Windows policy modules wired to <code className="font-mono">SieveWireBridge</code>.
           </p>
         </div>
         <div className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3" style={{ borderColor: 'var(--sw-border-subtle)' }}>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SieveWire</title>
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 14px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #0f172a;
+        color: #f1f5f9;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .brand {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .badge {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #064e3b;
+        color: #6ee7b7;
+      }
+      .badge.off {
+        background: #450a0a;
+        color: #fca5a5;
+      }
+      .meta {
+        font-size: 11px;
+        color: #94a3b8;
+        background: #1e293b;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        line-height: 1.5;
+      }
+      button {
+        width: 100%;
+        padding: 8px 10px;
+        margin-bottom: 6px;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        background: #1e293b;
+        color: #e2e8f0;
+        font-size: 12px;
+        cursor: pointer;
+        text-align: left;
+      }
+      button:hover {
+        background: #334155;
+      }
+      button.primary {
+        background: #0ea5e9;
+        border-color: #0284c7;
+        color: #082f49;
+        font-weight: 600;
+      }
+      .site {
+        word-break: break-all;
+        color: #e2e8f0;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="brand">SieveWire</span>
+      <span id="status-badge" class="badge">Active</span>
+    </header>
+    <div class="meta">
+      <div>Site: <span id="site-host" class="site">—</span></div>
+      <div>HTTPS Filtering: <span id="https-state">On</span></div>
+      <div>Host Bridge: <span id="host-state">Connecting</span></div>
+    </div>
+    <button id="btn-pause" class="primary">Pause site (30s)</button>
+    <button id="btn-toggle-site">Toggle filtering for this site</button>
+    <button id="btn-toggle-global">Toggle global protection</button>
+    <button id="btn-log">Open Filtering Log</button>
+    <button id="btn-settings">Open Settings</button>
+    <button id="btn-cert">View Original Certificate</button>
+    <script src="popup.js"></script>
+  </body>
+</html>
