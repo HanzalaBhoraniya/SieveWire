@@ -165,6 +165,46 @@ impl ServiceRuntime {
     }
 
     #[cfg(test)]
+    fn new_for_test(config: ServiceConfig) -> Self {
+        struct InMemoryCertStore(Mutex<HashSet<String>>);
+        impl CertStore for InMemoryCertStore {
+            fn install(&self, name: &str, _cert_der: &[u8]) -> Result<(), sievewire_mitm::ca::CaError> {
+                self.0.lock().expect("cert lock").insert(name.to_string());
+                Ok(())
+            }
+            fn is_installed(&self, name: &str) -> bool {
+                self.0.lock().expect("cert lock").contains(name)
+            }
+            fn remove(&self, name: &str) -> Result<(), sievewire_mitm::ca::CaError> {
+                self.0.lock().expect("cert lock").remove(name);
+                Ok(())
+            }
+        }
+
+        Self {
+            config,
+            event_bus: EventBus::new(DEFAULT_EVENT_QUEUE_CAPACITY),
+            state: Mutex::new(ProtectionState::Stopped),
+            started_stages: Mutex::new(Vec::new()),
+            lifecycle_log: Mutex::new(Vec::new()),
+            active_sockets: Mutex::new(0),
+            filter_reload_count: Mutex::new(0),
+            ephemeral_pauses: Mutex::new(HashSet::new()),
+            persistent_site_exclusions: Mutex::new(HashSet::new()),
+            persistent_https_exclusions: Mutex::new(HashSet::new()),
+            user_rules: Mutex::new(Vec::new()),
+            stats_buf: Mutex::new(StatsFlushBuffer::default()),
+            cert_store: Arc::new(InMemoryCertStore(Mutex::new(HashSet::new()))),
+            flm_store: Mutex::new(None),
+            firewall: Mutex::new(WinWfpDnsFirewall::new_dry_run()),
+            capture: Mutex::new(WintunCapture::new_dry_run()),
+            system_proxy: Mutex::new(SystemProxyAdapter::new_dry_run()),
+            tunnel: Mutex::new(MockTunnelAdapter::default()),
+            fail_stage_hook: None,
+        }
+    }
+
+    #[cfg(test)]
     fn with_fail_stage(mut self, stage: StartupStage) -> Self {
         self.fail_stage_hook = Some(stage);
         self
@@ -415,7 +455,7 @@ impl ServiceRuntime {
                 Ok(())
             }
             StartupStage::FlmDb => {
-                let store = FlmStore::open_in_memory("sievewire-svc-runtime-key")
+                let store = FlmStore::open_in_memory(None)
                     .map_err(|e| e.to_string())?;
                 *self.flm_store.lock().expect("flm lock") = Some(store);
                 Ok(())
@@ -529,7 +569,7 @@ mod tests {
 
     #[test]
     fn strict_startup_and_reverse_shutdown_order() {
-        let rt = ServiceRuntime::new(ServiceConfig::default());
+        let rt = ServiceRuntime::new_for_test(ServiceConfig::default());
         rt.start().unwrap();
         assert_eq!(rt.protection_state(), ProtectionState::Filter);
 
@@ -556,7 +596,7 @@ mod tests {
 
     #[test]
     fn partial_startup_failure_rolls_back_in_reverse_order() {
-        let rt = ServiceRuntime::new(ServiceConfig::default())
+        let rt = ServiceRuntime::new_for_test(ServiceConfig::default())
             .with_fail_stage(StartupStage::CaptureAndFirewall);
         assert!(rt.start().is_err());
         assert_eq!(rt.protection_state(), ProtectionState::Error);
@@ -582,7 +622,7 @@ mod tests {
 
     #[test]
     fn hot_reload_preserves_active_sockets_and_stats_flush_is_120s() {
-        let rt = ServiceRuntime::new(ServiceConfig::default());
+        let rt = ServiceRuntime::new_for_test(ServiceConfig::default());
         rt.start().unwrap();
         rt.set_active_sockets_for_test(12);
         assert_eq!(rt.hot_reload_filters(), 1);
@@ -594,7 +634,7 @@ mod tests {
 
     #[test]
     fn ipc_handles_ephemeral_pause_and_persistent_site_toggle() {
-        let rt = ServiceRuntime::new(ServiceConfig::default());
+        let rt = ServiceRuntime::new_for_test(ServiceConfig::default());
         let pause_resp = rt.handle_ipc_request(&IpcRequest {
             id: 1,
             service: "extensionHost".into(),

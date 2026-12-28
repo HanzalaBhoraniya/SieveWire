@@ -115,6 +115,7 @@ pub struct WintunCapture {
     adapter_handle: *mut core::ffi::c_void,
     #[cfg(windows)]
     session_handle: *mut core::ffi::c_void,
+    dry_run: bool,
     loopback_queue: Mutex<VecDeque<Vec<u8>>>,
 }
 
@@ -138,6 +139,24 @@ impl WintunCapture {
             adapter_handle: core::ptr::null_mut(),
             #[cfg(windows)]
             session_handle: core::ptr::null_mut(),
+            dry_run: false,
+            loopback_queue: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    /// Creates an in-memory loopback capture instance for unit tests and non-elevated previews.
+    pub fn new_dry_run() -> Self {
+        Self {
+            running: false,
+            adapter_name: String::new(),
+            self_pid: 0,
+            #[cfg(windows)]
+            dll_handle: core::ptr::null_mut(),
+            #[cfg(windows)]
+            adapter_handle: core::ptr::null_mut(),
+            #[cfg(windows)]
+            session_handle: core::ptr::null_mut(),
+            dry_run: true,
             loopback_queue: Mutex::new(VecDeque::new()),
         }
     }
@@ -150,6 +169,12 @@ impl WintunCapture {
 impl PacketCapture for WintunCapture {
     #[cfg(windows)]
     fn start(&mut self, adapter_name: &str, self_pid: u32) -> Result<(), CaptureError> {
+        if self.dry_run {
+            self.adapter_name = adapter_name.to_string();
+            self.self_pid = self_pid;
+            self.running = true;
+            return Ok(());
+        }
         use std::ffi::CString;
         #[link(name = "kernel32")]
         extern "system" {
@@ -267,15 +292,25 @@ impl Drop for WintunCapture {
 pub struct SystemProxyAdapter {
     enabled: bool,
     server: Option<String>,
+    dry_run: bool,
 }
 
 impl SystemProxyAdapter {
     pub const REG_PATH: &'static str =
         r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
+    /// Creates a dry-run system proxy adapter for unit tests (never modifies HKCU).
+    pub fn new_dry_run() -> Self {
+        Self {
+            enabled: false,
+            server: None,
+            dry_run: true,
+        }
+    }
+
     pub fn enable(&mut self, listen_addr: &str) -> Result<(), CaptureError> {
         #[cfg(windows)]
-        {
+        if !self.dry_run {
             write_hkcu_proxy(Self::REG_PATH, true, listen_addr)?;
         }
         self.enabled = true;
@@ -285,7 +320,7 @@ impl SystemProxyAdapter {
 
     pub fn disable(&mut self) -> Result<(), CaptureError> {
         #[cfg(windows)]
-        {
+        if !self.dry_run {
             write_hkcu_proxy(Self::REG_PATH, false, "")?;
         }
         self.enabled = false;
@@ -466,7 +501,7 @@ mod tests {
 
     #[test]
     fn wintun_mock_lifecycle_roundtrip() {
-        let mut cap = WintunCapture::new();
+        let mut cap = WintunCapture::new_dry_run();
         cap.start("SieveWire-TUN", 1234).unwrap();
         assert!(cap.is_running());
         cap.send_packet(b"ip-frame").unwrap();

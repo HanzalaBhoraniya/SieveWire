@@ -5,10 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sievewire-core = { path = "../sievewire-core" }
 sievewire-ipc = { path = "../sievewire-ipc" }
 thiserror.workspace = true
-url.workspace = true

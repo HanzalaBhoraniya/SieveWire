@@ -372,6 +372,7 @@ pub struct WinWfpDnsFirewall {
     #[cfg(windows)]
     restriction_filter_ids: Vec<u64>,
     initialized: bool,
+    dry_run: bool,
     rules: Vec<DnsFirewallRule>,
 }
 
@@ -393,6 +394,22 @@ impl WinWfpDnsFirewall {
             #[cfg(windows)]
             restriction_filter_ids: Vec::new(),
             initialized: false,
+            dry_run: false,
+            rules: Vec::new(),
+        }
+    }
+
+    /// Creates a dry-run firewall instance for unit tests and non-elevated previews.
+    pub fn new_dry_run() -> Self {
+        Self {
+            #[cfg(windows)]
+            engine_handle: core::ptr::null_mut(),
+            #[cfg(windows)]
+            self_filter_ids: Vec::new(),
+            #[cfg(windows)]
+            restriction_filter_ids: Vec::new(),
+            initialized: false,
+            dry_run: true,
             rules: Vec::new(),
         }
     }
@@ -401,7 +418,7 @@ impl WinWfpDnsFirewall {
 impl DnsFirewall for WinWfpDnsFirewall {
     fn init(&mut self, name: &str, exclude_pid: u32) -> Result<(), FirewallError> {
         #[cfg(windows)]
-        {
+        if !self.dry_run {
             use win_ffi::*;
 
             let session_name: Vec<u16> = format!("{name} dynamic session\0").encode_utf16().collect();
@@ -572,7 +589,7 @@ impl DnsFirewall for WinWfpDnsFirewall {
         }
 
         #[cfg(windows)]
-        {
+        if !self.dry_run {
             use win_ffi::*;
 
             let handle = self.engine_handle;
@@ -795,7 +812,7 @@ impl DnsFirewall for WinWfpDnsFirewall {
 
     fn deinit(&mut self) {
         #[cfg(windows)]
-        {
+        if !self.dry_run {
             use win_ffi::*;
             if !self.engine_handle.is_null() {
                 for id in self
@@ -836,7 +853,7 @@ mod tests {
 
     #[test]
     fn win_wfp_firewall_weight_matrix_and_cleanup() {
-        let mut fw = WinWfpDnsFirewall::new();
+        let mut fw = WinWfpDnsFirewall::new_dry_run();
         fw.init("SieveWire", 42).unwrap();
         let skipped = fw.restrict_dns_to("127.0.0.1/32,bad", "::1/128").unwrap();
         assert_eq!(skipped, vec!["bad".to_string()]);

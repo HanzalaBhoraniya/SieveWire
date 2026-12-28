@@ -9,7 +9,5 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-serde.workspace = true
 serde_json.workspace = true
-sievewire-core = { path = "../crates/sievewire-core" }
 sievewire-ipc = { path = "../crates/sievewire-ipc" }
