@@ -1,0 +1,34 @@
+# Exclude proprietary / copyrighted binaries, dumps, and local artifacts
+_artifacts/drivers/
+_artifacts/default_adg/
+_artifacts/dump_*.txt
+_artifacts/ghidra_scripts/
+_artifacts/adguard_re_ledger.md
+*.sys
+*.dll
+*.exe
+*.msi
+*.pdb
+*.db
+*.db-wal
+*.db-shm
+*.adg
+*.cer
+*.pem
+*.pfx
+*.key
+
+# Build & toolchain artifacts
+node_modules/
+dist/
+build/
+target/
+src-tauri/target/
+*.log
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
