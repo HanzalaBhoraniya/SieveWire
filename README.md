@@ -1,6 +1,6 @@
-# OpenBlock — Clean-Room Open-Source AdBlocker & Privacy Suite
+# SieveWire — Clean-Room Open-Source AdBlocker, Privacy Suite & Tunnel
 
-Complete, verified **clean-room architectural blueprint (`30 / 30` phases, `6,509` lines, `533 KB`, `228` test vectors)** for building a **$0, zero-telemetry, ultra-low-RAM system-wide adblocker, encrypted DNS proxy, Anti-DPI tool, and Windows privacy suite** using **Rust + Tauri v2 + React/TypeScript + Wintun + User-Mode WFP**.
+Complete, verified **clean-room architectural blueprint (`30 / 30` phases, `6,509` lines, `533 KB`, `228` test vectors)** for building a **$0, zero-telemetry, ultra-low-RAM system-wide adblocker, encrypted DNS proxy, Anti-DPI tool, optional WireGuard tunnel (`boringtun`), and Windows privacy suite** using **Rust + Tauri v2 + React/TypeScript + Wintun + User-Mode WFP**.
 
 > **Legal / Clean-Room Notice:** This repository contains **zero** copyrighted binaries, DLLs, `.sys` drivers, bundled proprietary databases, licensing/DRM details, telemetry protocols, or hardcoded secrets.
 
@@ -8,7 +8,7 @@ Complete, verified **clean-room architectural blueprint (`30 / 30` phases, `6,50
 
 ## Start Here (For Google AI Studio & Coding Agents)
 
-1. **[`OSS_BUILD_BRIEF.md`](./OSS_BUILD_BRIEF.md)** — Master build spec (tech stack, Rust crates, `$0` Wintun + User-Mode WFP architecture, monorepo layout, exclusions, default public filter lists, and build order).
+1. **[`OSS_BUILD_BRIEF.md`](./OSS_BUILD_BRIEF.md)** — Master build spec (tech stack, Rust crates, `$0` Wintun + User-Mode WFP + optional `boringtun` WireGuard tunnel architecture, monorepo layout, exclusions, default public filter lists, and build order).
 2. **[`TRACKER.md`](./TRACKER.md)** — `30 / 30` verified micro-phase index across `7` tracks.
 3. **[`00-product-inventory.md`](./00-product-inventory.md)** — High-level component topology.
 4. **[`AGENT_GUIDE.md`](./AGENT_GUIDE.md)** — Documentation standard & contributor guide.
