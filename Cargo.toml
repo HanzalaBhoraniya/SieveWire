@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sievewire-core",
+    "crates/sievewire-ipc",
+    "crates/sievewire-filter",
+    "crates/sievewire-mitm",
+    "crates/sievewire-dns",
+    "crates/sievewire-tunnel",
+    "crates/sievewire-flm",
+    "crates/sievewire-os-win",
+    "crates/sievewire-svc",
+    "crates/sievewire-host",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/HanzalaBhoraniya/SieveWire"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"

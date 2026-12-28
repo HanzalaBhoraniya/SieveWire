@@ -1,0 +1,8 @@
+[package]
+name = "sievewire-mitm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sievewire-core = { path = "../sievewire-core" }

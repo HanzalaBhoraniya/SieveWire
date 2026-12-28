@@ -1,0 +1,9 @@
+[package]
+name = "sievewire-svc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sievewire-core = { path = "../sievewire-core" }
+sievewire-ipc = { path = "../sievewire-ipc" }
