@@ -31,7 +31,7 @@ chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1.0"
 hex = "0.4"
 hmac = "0.12"
-ipnet = "2.10"
+ipnet = { version = "2.10", features = ["serde"] }
 lol_html = "2.0"
 quick-xml = "0.37"
 rand = "0.8"

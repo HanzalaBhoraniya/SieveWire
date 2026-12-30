@@ -5,10 +5,10 @@ pub mod config;
 pub mod engine;
 pub mod split;
 
-pub use config::{
-    InterfaceConfig, PeerConfig, RedactedKey, TunnelConfigError, WireGuardConfig,
-};
-pub use engine::{EgressPath, MockTunnelAdapter, TunnelAdapter, TunnelError, TunnelStats};
+pub use config::{InterfaceConfig, PeerConfig, RedactedKey, TunnelConfigError, WireGuardConfig};
 #[cfg(feature = "wireguard")]
 pub use engine::BoringTunAdapter;
-pub use split::{is_lan_or_loopback, KillSwitchPolicy, RouteDecision, SplitMode, SplitTunnelPolicy};
+pub use engine::{EgressPath, MockTunnelAdapter, TunnelAdapter, TunnelError, TunnelStats};
+pub use split::{
+    is_lan_or_loopback, KillSwitchPolicy, RouteDecision, SplitMode, SplitTunnelPolicy,
+};

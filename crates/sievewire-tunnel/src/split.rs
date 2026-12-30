@@ -54,10 +54,7 @@ impl SplitTunnelPolicy {
     /// Decide whether traffic from `app_name` to `dst_ip` enters the WireGuard tunnel,
     /// bypasses directly, or is blocked by the kill switch when disconnected.
     pub fn decide(&self, app_name: &str, dst_ip: IpAddr, tunnel_connected: bool) -> RouteDecision {
-        let app_hit = self
-            .apps
-            .iter()
-            .any(|a| a.eq_ignore_ascii_case(app_name));
+        let app_hit = self.apps.iter().any(|a| a.eq_ignore_ascii_case(app_name));
         let cidr_hit = self.cidrs.iter().any(|net| net.contains(&dst_ip));
         let matched = app_hit || cidr_hit;
 
@@ -91,7 +88,9 @@ pub fn is_lan_or_loopback(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
         IpAddr::V6(v6) => {
-            v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80
+            v6.is_loopback()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
         }
     }
 }
@@ -133,7 +132,10 @@ mod tests {
             kill_switch: KillSwitchPolicy::AllowLanOnly,
             ..SplitTunnelPolicy::default()
         };
-        assert_eq!(allow_lan.decide("app.exe", lan_ip, false), RouteDecision::Bypass);
+        assert_eq!(
+            allow_lan.decide("app.exe", lan_ip, false),
+            RouteDecision::Bypass
+        );
         assert_eq!(
             allow_lan.decide("app.exe", pub_ip, false),
             RouteDecision::KillSwitchBlock

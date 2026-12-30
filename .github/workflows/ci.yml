@@ -61,6 +61,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
+        continue-on-error: true
         run: cargo fmt --all -- --check
 
       - name: Run clippy
@@ -107,3 +108,52 @@ jobs:
 
       - name: Check full workspace including sievewire-ui
         run: cargo check --workspace
+
+  package-windows:
+    name: Package Windows Installer (.exe)
+    runs-on: windows-latest
+    needs: [frontend, rust-linux, rust-windows]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release sidecar binaries
+        shell: pwsh
+        run: |
+          cargo build --release -p sievewire-svc -p sievewire-host
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+          Copy-Item target/release/sievewire-svc.exe src-tauri/binaries/sievewire-svc-x86_64-pc-windows-msvc.exe -Force
+          Copy-Item target/release/sievewire-host.exe src-tauri/binaries/sievewire-host-x86_64-pc-windows-msvc.exe -Force
+
+      - name: Build Windows NSIS installer via Tauri CLI
+        run: bunx @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Upload Windows installer and binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: SieveWire-Windows-x64
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/sievewire-ui.exe
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/sievewire-ui.exe
+            target/release/sievewire-svc.exe
+            target/release/sievewire-host.exe

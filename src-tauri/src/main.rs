@@ -75,16 +75,12 @@ fn show_or_recreate_main_window(app: &AppHandle) {
         return;
     }
 
-    let _ = WebviewWindowBuilder::new(
-        app,
-        MAIN_WINDOW_LABEL,
-        WebviewUrl::App("index.html".into()),
-    )
-    .title("SieveWire")
-    .inner_size(1220.0, 780.0)
-    .min_inner_size(900.0, 600.0)
-    .center()
-    .build();
+    let _ = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::App("index.html".into()))
+        .title("SieveWire")
+        .inner_size(1220.0, 780.0)
+        .min_inner_size(900.0, 600.0)
+        .center()
+        .build();
 }
 
 #[cfg(windows)]

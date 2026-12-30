@@ -197,9 +197,9 @@ impl TunnelAdapter for BoringTunAdapter {
                 Ok(bytes.to_vec())
             }
             boringtun::noise::TunnResult::Done => Ok(Vec::new()),
-            boringtun::noise::TunnResult::Err(err) => {
-                Err(TunnelError::Backend(format!("boringtun encapsulate error: {err:?}")))
-            }
+            boringtun::noise::TunnResult::Err(err) => Err(TunnelError::Backend(format!(
+                "boringtun encapsulate error: {err:?}"
+            ))),
             other => Err(TunnelError::Backend(format!(
                 "unexpected boringtun encapsulate result: {other:?}"
             ))),
@@ -223,9 +223,9 @@ impl TunnelAdapter for BoringTunAdapter {
                 Ok(bytes.to_vec())
             }
             boringtun::noise::TunnResult::Done => Ok(Vec::new()),
-            boringtun::noise::TunnResult::Err(err) => {
-                Err(TunnelError::Backend(format!("boringtun decapsulate error: {err:?}")))
-            }
+            boringtun::noise::TunnResult::Err(err) => Err(TunnelError::Backend(format!(
+                "boringtun decapsulate error: {err:?}"
+            ))),
         }
     }
 }
