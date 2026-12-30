@@ -60,7 +60,11 @@ pub enum ServiceEvent {
     UserscriptsSettingsChanged,
     WindowsPrivacyChanged,
     WireGuardStateChanged { enabled: bool },
-    HttpsFilteringStatusChanged { domain: String, is_enabled: bool },
+    HttpsFilteringStatusChanged {
+        domain: String,
+        site_enabled: bool,
+        https_enabled: bool,
+    },
     UnsafeRequestBlocked { request_url: String, safebrowsing_hit: bool },
     DriverFailed,
     DnsProxyInitializationFailed,
@@ -122,15 +126,28 @@ impl<T> BoundedEventQueue<T> {
     }
 }
 
+/// Maximum allowed single Named Pipe JSON-RPC frame size (`1 MiB`).
+pub const MAX_IPC_FRAME_BYTES: usize = 1 << 20;
+
 /// Encode a JSON-RPC message as a single newline-delimited UTF-8 frame for Named Pipes.
 pub fn encode_ipc_line<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
     let mut buf = serde_json::to_vec(value)?;
+    if buf.len() + 1 > MAX_IPC_FRAME_BYTES {
+        return Err(serde::ser::Error::custom(format!(
+            "IPC frame exceeds {MAX_IPC_FRAME_BYTES} byte limit"
+        )));
+    }
     buf.push(b'\n');
     Ok(buf)
 }
 
 /// Decode a single newline-delimited JSON-RPC frame.
 pub fn decode_ipc_line<T: for<'de> Deserialize<'de>>(line: &[u8]) -> Result<T, serde_json::Error> {
+    if line.len() > MAX_IPC_FRAME_BYTES {
+        return Err(serde::de::Error::custom(format!(
+            "IPC frame exceeds {MAX_IPC_FRAME_BYTES} byte limit"
+        )));
+    }
     let without_lf = line.strip_suffix(b"\n").unwrap_or(line);
     let trimmed = without_lf.strip_suffix(b"\r").unwrap_or(without_lf);
     serde_json::from_slice(trimmed)
@@ -161,33 +178,32 @@ impl EventBus {
     }
 
     pub fn subscribe(&self) -> u64 {
-        let mut guard = self.inner.lock().expect("event bus lock");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let id = guard.next_id;
-        guard.next_id += 1;
+        guard.next_id = guard.next_id.saturating_add(1);
         let cap = guard.capacity;
         guard.subscribers.insert(id, BoundedEventQueue::new(cap));
         id
     }
 
     pub fn unsubscribe(&self, client_id: u64) {
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.subscribers.remove(&client_id);
-        }
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard.subscribers.remove(&client_id);
     }
 
     pub fn publish(&self, event: ServiceEvent) {
-        if let Ok(mut guard) = self.inner.lock() {
-            for queue in guard.subscribers.values_mut() {
-                queue.push_drop_oldest(event.clone());
-            }
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        for queue in guard.subscribers.values_mut() {
+            queue.push_drop_oldest(event.clone());
         }
     }
 
     pub fn poll(&self, client_id: u64) -> Vec<ServiceEvent> {
-        self.inner
-            .lock()
-            .ok()
-            .and_then(|mut g| g.subscribers.get_mut(&client_id).map(|q| q.drain_all()))
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .subscribers
+            .get_mut(&client_id)
+            .map(|q| q.drain_all())
             .unwrap_or_default()
     }
 }
@@ -234,5 +250,19 @@ mod tests {
         assert!(matches!(events[1], ServiceEvent::ServiceStopped));
         bus.unsubscribe(id);
         assert!(bus.poll(id).is_empty());
+    }
+
+    #[test]
+    fn ipc_frame_limit_rejects_oversized_messages() {
+        let oversized = vec![b'a'; MAX_IPC_FRAME_BYTES + 1];
+        assert!(decode_ipc_line::<IpcRequest>(&oversized).is_err());
+
+        let big_req = IpcRequest {
+            id: 1,
+            service: "filters".into(),
+            method: "test".into(),
+            params: serde_json::json!({ "blob": "x".repeat(MAX_IPC_FRAME_BYTES) }),
+        };
+        assert!(encode_ipc_line(&big_req).is_err());
     }
 }

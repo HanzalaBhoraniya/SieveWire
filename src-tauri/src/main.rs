@@ -61,7 +61,7 @@ impl Default for ShellState {
 }
 
 fn next_request_id(state: &ShellState) -> u64 {
-    let mut guard = state.next_ipc_id.lock().expect("ipc id lock");
+    let mut guard = state.next_ipc_id.lock().unwrap_or_else(|e| e.into_inner());
     let id = *guard;
     *guard = guard.saturating_add(1);
     id
@@ -89,7 +89,7 @@ fn show_or_recreate_main_window(app: &AppHandle) {
 
 #[cfg(windows)]
 fn send_pipe_request(request: &IpcRequest) -> Result<IpcResponse, String> {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
 
     let pipe = std::fs::OpenOptions::new()
         .read(true)
@@ -109,13 +109,17 @@ fn send_pipe_request(request: &IpcRequest) -> Result<IpcResponse, String> {
         .flush()
         .map_err(|e| format!("failed to flush IPC request: {e}"))?;
 
-    let mut reader = BufReader::new(pipe);
+    let max_bytes = sievewire_ipc::MAX_IPC_FRAME_BYTES;
+    let mut reader = BufReader::new(pipe.take((max_bytes + 1) as u64));
     let mut line = Vec::new();
     let bytes = reader
         .read_until(b'\n', &mut line)
         .map_err(|e| format!("failed to read IPC response: {e}"))?;
     if bytes == 0 {
         return Err("sievewire-svc closed the IPC pipe".into());
+    }
+    if line.len() > max_bytes {
+        return Err(format!("IPC response exceeded {max_bytes} byte limit"));
     }
 
     sievewire_ipc::decode_ipc_line::<IpcResponse>(&line)
@@ -128,15 +132,17 @@ fn send_pipe_request(_request: &IpcRequest) -> Result<IpcResponse, String> {
 }
 
 #[tauri::command]
-fn ipc_call(request: IpcRequest) -> Result<IpcResponse, String> {
-    send_pipe_request(&request)
+async fn ipc_call(request: IpcRequest) -> Result<IpcResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || send_pipe_request(&request))
+        .await
+        .map_err(|e| format!("IPC worker failed: {e}"))?
 }
 
 #[tauri::command]
 fn set_tray_state(app: AppHandle, state: String) -> Result<(), String> {
     let parsed = TrayIconState::from_label(&state);
     if let Some(shell) = app.try_state::<ShellState>() {
-        *shell.tray_state.lock().expect("tray state lock") = parsed;
+        *shell.tray_state.lock().unwrap_or_else(|e| e.into_inner()) = parsed;
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(parsed.tooltip()));
@@ -174,7 +180,9 @@ fn dispatch_tray_ipc(app: &AppHandle, service: &str, method: &str, params: serde
         method: method.to_string(),
         params,
     };
-    let _ = send_pipe_request(&req);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = send_pipe_request(&req);
+    });
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -197,7 +205,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "toggle" => {
                 let current = app
                     .try_state::<ShellState>()
-                    .map(|s| *s.tray_state.lock().expect("tray state lock"))
+                    .map(|s| *s.tray_state.lock().unwrap_or_else(|e| e.into_inner()))
                     .unwrap_or(TrayIconState::Working);
                 if current == TrayIconState::Working {
                     dispatch_tray_ipc(app, "protection", "stop", serde_json::json!({}));
@@ -210,9 +218,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "pause30" => {
                 dispatch_tray_ipc(
                     app,
-                    "extensionHost",
-                    "pauseFiltering",
-                    serde_json::json!({ "url": "", "timeout": 30 }),
+                    "protection",
+                    "pause",
+                    serde_json::json!({ "seconds": 30 }),
                 );
                 let _ = set_tray_state(app.clone(), "paused".into());
             }

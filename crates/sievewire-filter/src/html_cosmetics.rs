@@ -238,8 +238,8 @@ pub fn apply_html_rules(
         return Ok((html.to_string(), modified_content_reason::MCR_NONE, Vec::new()));
     }
 
-    // Fast path: rules without content matchers are removed cleanly via streaming lol_html selectors
     let mut removed_rules: Vec<String> = Vec::new();
+    let mut matched_flags: Vec<(String, std::sync::Arc<std::sync::atomic::AtomicBool>)> = Vec::new();
     let mut handlers = Vec::new();
     let mut text_rules: Vec<&HtmlFilterRule> = Vec::new();
 
@@ -267,13 +267,14 @@ pub fn apply_html_rules(
                 css_sel.push_str(&format!("[{k}]"));
             }
         }
-        let raw_clone = rule.raw_text.clone();
+        let hit = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let hit_cb = std::sync::Arc::clone(&hit);
         handlers.push(element!(css_sel, move |el| {
+            hit_cb.store(true, std::sync::atomic::Ordering::Relaxed);
             el.remove();
-            let _ = &raw_clone;
             Ok(())
         }));
-        removed_rules.push(rule.raw_text.clone());
+        matched_flags.push((rule.raw_text.clone(), hit));
     }
 
     let mut output = if handlers.is_empty() {
@@ -288,6 +289,12 @@ pub fn apply_html_rules(
         )
         .map_err(|e| HtmlRuleError::RewriteError(e.to_string()))?
     };
+
+    for (raw_text, hit) in matched_flags {
+        if hit.load(std::sync::atomic::Ordering::Relaxed) {
+            removed_rules.push(raw_text);
+        }
+    }
 
     // Apply content-matching `$$` rules (e.g., `script:has-text(/bad/i)`) on matching elements
     for rule in text_rules {

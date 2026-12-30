@@ -405,4 +405,19 @@ mod tests {
         assert_eq!(resp2.result, CommandResult::Ok);
         assert_eq!(resp2.parameters["echoMethod"], "setFilteringStatus");
     }
+
+    #[test]
+    fn chromium_origin_is_a_valid_extension_id() {
+        let id = CHROMIUM_EXTENSION_ID;
+        assert_eq!(id.len(), 32, "Chrome extension IDs must be 32 chars");
+        assert!(
+            id.bytes().all(|b| (b'a'..=b'p').contains(&b)),
+            "Chrome extension IDs use lowercase a-p only"
+        );
+        let manifest = generate_manifest(BrowserKind::Chrome, "sievewire-host.exe");
+        assert_eq!(
+            manifest.allowed_origins.as_deref(),
+            Some(&[format!("chrome-extension://{id}/")][..])
+        );
+    }
 }

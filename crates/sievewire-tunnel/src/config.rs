@@ -301,6 +301,15 @@ mod tests {
         assert!(!dbg.contains(&priv_k));
         assert!(!dbg.contains(&psk));
         assert!(dbg.contains("[REDACTED]"));
+
+        // S4: JSON serialization must redact private_key and preshared_key.
+        let json = serde_json::to_string(&parsed).unwrap();
+        assert!(!json.contains(&priv_k));
+        assert!(!json.contains(&psk));
+        assert!(json.contains("[REDACTED]"));
+
+        // Deserializing the redacted JSON back must be rejected rather than silently accepted.
+        assert!(serde_json::from_str::<WireGuardConfig>(&json).is_err());
     }
 
     #[test]

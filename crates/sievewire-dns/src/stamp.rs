@@ -94,8 +94,9 @@ impl DnsStamp {
     /// Parse either an `sdns://` binary stamp or a standard upstream URL.
     pub fn from_str_or_url(input: &str) -> Result<Self, StampError> {
         let trimmed = input.trim();
-        if trimmed.len() >= SDNS_PREFIX.len()
-            && trimmed[..SDNS_PREFIX.len()].eq_ignore_ascii_case(SDNS_PREFIX)
+        if trimmed
+            .get(..SDNS_PREFIX.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(SDNS_PREFIX))
         {
             return Self::from_sdns(trimmed);
         }
@@ -104,12 +105,10 @@ impl DnsStamp {
 
     /// Decode a binary `sdns://` stamp, stripping an optional `@` prefix segment.
     pub fn from_sdns(input: &str) -> Result<Self, StampError> {
-        if input.len() < SDNS_PREFIX.len()
-            || !input[..SDNS_PREFIX.len()].eq_ignore_ascii_case(SDNS_PREFIX)
-        {
-            return Err(StampError::NotAStamp);
-        }
-        let after_scheme = &input[SDNS_PREFIX.len()..];
+        let after_scheme = match input.get(..SDNS_PREFIX.len()) {
+            Some(p) if p.eq_ignore_ascii_case(SDNS_PREFIX) => &input[SDNS_PREFIX.len()..],
+            _ => return Err(StampError::NotAStamp),
+        };
         // Strip optional `@` prefix segment (e.g. `sdns://@<b64>` or `sdns://<tag>@<b64>`).
         let b64_part = match after_scheme.split_once('@') {
             Some((_, tail)) => tail,
@@ -506,5 +505,11 @@ mod tests {
         stamp.provider_name = "dns.example.org".into();
         stamp.path = "/dns-query".into();
         assert_eq!(stamp.encode(), "https://dns.example.org/dns-query");
+    }
+
+    #[test]
+    fn sdns_rejects_non_ascii_prefix_without_panicking() {
+        assert!(DnsStamp::from_sdns("sdns:/éxyz").is_err());
+        assert!(DnsStamp::from_str_or_url("sdns:/éxyz").is_err());
     }
 }

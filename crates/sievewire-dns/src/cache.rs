@@ -244,6 +244,15 @@ impl ResponseCache {
         let Some(q) = resp.questions.first() else {
             return false;
         };
+        let Some(req_q) = req.questions.first() else {
+            return false;
+        };
+        if !q.name.eq_ignore_ascii_case(&req_q.name)
+            || q.qtype != req_q.qtype
+            || q.qclass != req_q.qclass
+        {
+            return false;
+        }
         if q.qtype == RR_TYPE_A || q.qtype == RR_TYPE_AAAA {
             let has_match = resp.answer.iter().any(|rr| rr.rr_type == q.qtype);
             if !has_match {
@@ -583,5 +592,38 @@ mod tests {
         assert_eq!(scrub_dnssec_rrs(&mut dnskey_pkt, RR_TYPE_DNSKEY), 1);
         assert_eq!(dnskey_pkt.answer.len(), 1);
         assert_eq!(dnskey_pkt.answer[0].rr_type, RR_TYPE_DNSKEY);
+    }
+
+    #[test]
+    fn cache_rejects_mismatched_response_question() {
+        let cache = ResponseCache::new(64, false);
+        let req = DnsPacket {
+            id: 1,
+            questions: vec![DnsQuestion {
+                name: "wanted.example.".into(),
+                qtype: RR_TYPE_A,
+                qclass: 1,
+            }],
+            ..DnsPacket::default()
+        };
+        let mismatched = DnsPacket {
+            id: 1,
+            is_response: true,
+            questions: vec![DnsQuestion {
+                name: "poison.example.".into(),
+                qtype: RR_TYPE_A,
+                qclass: 1,
+            }],
+            answer: vec![DnsRecord {
+                name: "poison.example.".into(),
+                rr_type: RR_TYPE_A,
+                rr_class: 1,
+                ttl: 60,
+                rdata: DnsRdata::Raw(vec![192, 0, 2, 1]),
+            }],
+            ..DnsPacket::default()
+        };
+        assert!(!cache.put(&req, &mismatched, 1, 0));
+        assert!(cache.get(&req, 0).is_none());
     }
 }

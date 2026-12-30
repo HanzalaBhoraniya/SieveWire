@@ -3,19 +3,12 @@
   "name": "SieveWire Browser Companion",
   "version": "0.1.0",
   "description": "Lightweight companion controlling SieveWire desktop protection, per-site toggles, and certificate inspection.",
-  "permissions": ["nativeMessaging", "activeTab"],
+  "permissions": ["nativeMessaging", "activeTab", "tabs"],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "service_worker": "background.js"
   },
   "action": {
     "default_title": "SieveWire",
     "default_popup": "popup.html"
-  },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "companion@sievewire.org",
-      "strict_min_version": "109.0"
-    }
   }
 }

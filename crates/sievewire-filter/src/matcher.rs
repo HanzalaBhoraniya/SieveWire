@@ -360,6 +360,7 @@ pub struct UrlMatcher {
 struct MatcherState {
     next_id: u64,
     rules: HashMap<u64, ParsedRule>,
+    by_raw_text: HashMap<String, u64>,
     by_shortcut: HashMap<u32, Vec<u64>>,
     leftovers: Vec<u64>,
     badfilter_exact: HashMap<String, Vec<u64>>,
@@ -394,7 +395,10 @@ impl UrlMatcher {
             }
         }
 
-        let mut st = self.inner.write().unwrap();
+        let mut st = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(&existing_id) = st.by_raw_text.get(&parsed.raw_text) {
+            return Ok(existing_id);
+        }
         st.next_id += 1;
         let id = st.next_id;
         parsed.id = id;
@@ -417,47 +421,44 @@ impl UrlMatcher {
             st.leftovers.push(id);
         }
 
+        st.by_raw_text.insert(parsed.raw_text.clone(), id);
         st.rules.insert(id, parsed);
         Ok(id)
     }
 
     /// Removes a previously added rule by exact text.
     pub fn clear_rule(&self, raw_text: &str) -> bool {
-        let mut st = self.inner.write().unwrap();
-        let ids: Vec<u64> = st
-            .rules
-            .iter()
-            .filter(|(_, r)| r.raw_text == raw_text)
-            .map(|(id, _)| *id)
-            .collect();
-        if ids.is_empty() {
+        let mut st = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        let Some(id) = st.by_raw_text.remove(raw_text) else {
             return false;
-        }
-        for id in ids {
-            st.rules.remove(&id);
-            for bucket in st.by_shortcut.values_mut() {
+        };
+        let Some(removed) = st.rules.remove(&id) else {
+            return false;
+        };
+        if removed.is_badfilter() {
+            if let Some(bucket) = st.badfilter_exact.get_mut(&removed.stripped_badfilter_text) {
                 bucket.retain(|x| *x != id);
             }
+            if let Some(bucket) = st.badfilter_decomposable.get_mut(&removed.decomposable_key) {
+                bucket.retain(|x| *x != id);
+            }
+        } else if let Some(ref sc) = removed.shortcut {
+            let h = djb2_xor_hash(sc.as_bytes());
+            if let Some(bucket) = st.by_shortcut.get_mut(&h) {
+                bucket.retain(|x| *x != id);
+            }
+        } else {
             st.leftovers.retain(|x| *x != id);
-            for bucket in st.badfilter_exact.values_mut() {
-                bucket.retain(|x| *x != id);
-            }
-            for bucket in st.badfilter_decomposable.values_mut() {
-                bucket.retain(|x| *x != id);
-            }
         }
         true
     }
 
     /// Matches a request and returns all non-`$badfilter`-cancelled rules partitioned into 17 slots.
     pub fn match_request(&self, req: &MatchRequest<'_>) -> MatchResult {
-        let st = self.inner.read().unwrap();
+        let st = self.inner.read().unwrap_or_else(|e| e.into_inner());
         let url_lower = req.url.to_ascii_lowercase();
-        let host = extract_host(req.url).unwrap_or_default().to_ascii_lowercase();
-        let ref_host = req
-            .referrer
-            .and_then(extract_host)
-            .map(|h| h.to_ascii_lowercase());
+        let host = extract_host(req.url).unwrap_or_default();
+        let ref_host = req.referrer.and_then(extract_host);
         let is_third_party = ref_host
             .as_deref()
             .map(|rh| !same_registrable_domain(&host, rh))
@@ -496,7 +497,8 @@ impl UrlMatcher {
         }
 
         // Determine final status honoring $important & whitelist precedence
-        if let Some(winner) = result.winning_basic_rule() {
+        let winner = result.winning_basic_rule().cloned();
+        if let Some(winner) = winner {
             if winner.is_whitelist() {
                 result.status = MatchStatus::Whitelisted;
             } else {
@@ -595,8 +597,8 @@ fn rule_matches(
         }
     }
 
-    // Target domain check ($denyallow= / $to=)
-    if !rule.to_include.is_empty() && !rule.to_include.iter().any(|d| host_matches(host, d)) {
+    // Target domain exemptions ($denyallow= / $to=): listed hosts are EXEMPT from this rule
+    if !rule.to_include.is_empty() && rule.to_include.iter().any(|d| host_matches(host, d)) {
         return false;
     }
 
@@ -658,11 +660,11 @@ fn same_registrable_domain(a: &str, b: &str) -> bool {
     base(a) == base(b)
 }
 
-fn extract_host(raw: &str) -> Option<&str> {
-    let parsed = Url::parse(raw).ok()?;
-    let host = parsed.host_str()?;
-    let start = raw.find(host)?;
-    Some(&raw[start..start + host.len()])
+fn extract_host(raw: &str) -> Option<String> {
+    Url::parse(raw)
+        .ok()?
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
 }
 
 fn match_domain_anchor(pattern: &str, host: &str, full_url: &str) -> bool {
@@ -743,30 +745,30 @@ fn find_with_separator(haystack: &str, needle: &str, _strict: bool) -> Option<(u
     if !needle.contains('^') {
         return haystack.find(needle).map(|pos| (pos, needle.len()));
     }
-    let segs: Vec<&str> = needle.split('^').collect();
-    let mut pos = 0;
-    while pos <= haystack.len() {
+    let hay = haystack.as_bytes();
+    let segs: Vec<&[u8]> = needle.split('^').map(str::as_bytes).collect();
+    for pos in 0..=hay.len() {
         let mut cursor = pos;
         let mut matched = true;
         for (i, seg) in segs.iter().enumerate() {
             if !seg.is_empty() {
-                if !haystack[cursor..].starts_with(seg) {
+                if !hay[cursor..].starts_with(seg) {
                     matched = false;
                     break;
                 }
                 cursor += seg.len();
             }
             if i + 1 < segs.len() {
-                let is_sep = cursor == haystack.len()
+                let is_sep = cursor == hay.len()
                     || matches!(
-                        haystack.as_bytes()[cursor],
+                        hay[cursor],
                         b'/' | b':' | b'?' | b'=' | b'&' | b'#' | b';'
                     );
                 if !is_sep {
                     matched = false;
                     break;
                 }
-                if cursor < haystack.len() {
+                if cursor < hay.len() {
                     cursor += 1;
                 }
             }
@@ -774,7 +776,6 @@ fn find_with_separator(haystack: &str, needle: &str, _strict: bool) -> Option<(u
         if matched {
             return Some((pos, cursor - pos));
         }
-        pos += 1;
     }
     None
 }
@@ -1053,7 +1054,12 @@ pub fn parse_rule(raw_text: &str, filter_id: i32, is_trusted: bool) -> Result<Pa
             .case_insensitive(!case_sensitive)
             .build()
             .map_err(|e| RuleError::InvalidRegex(e.to_string()))?;
-        (PatternKind::Regex(re), extract_shortcut(inner))
+        let shortcut = if !inner.bytes().any(|b| b"\\^$.*+?()[]{}|".contains(&b)) {
+            extract_shortcut(inner)
+        } else {
+            None
+        };
+        (PatternKind::Regex(re), shortcut)
     } else if let Some(rest) = pattern_str.strip_prefix("||") {
         let normalized = if case_sensitive {
             rest.to_string()

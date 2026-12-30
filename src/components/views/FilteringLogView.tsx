@@ -80,6 +80,11 @@ export function FilteringLogView() {
   const [viewportHeight, setViewportHeight] = useState(460);
   const postApplyTimerRef = useRef<number | null>(null);
 
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
   // Opt-in AGDeveloperModeFlags = 14 lifecycle on mount / unmount
   useEffect(() => {
     void sieveWireBridge.filteringLog.setActive(true).then(() =>
@@ -91,10 +96,8 @@ export function FilteringLogView() {
       if (ev.type === 'FilteringLogDebugChanged') {
         setDebugFlags(ev.developerModeFlags);
       } else if (ev.type === 'NewFilteringLogRecord') {
-        setRecords((prev) => {
-          if (paused) return prev;
-          return [ev.record, ...prev].slice(0, MAX_RECORDS_COUNT);
-        });
+        if (pausedRef.current) return;
+        setRecords((prev) => [ev.record, ...prev].slice(0, MAX_RECORDS_COUNT));
       }
     });
 
@@ -105,7 +108,7 @@ export function FilteringLogView() {
         window.clearTimeout(postApplyTimerRef.current);
       }
     };
-  }, [paused]);
+  }, []);
 
   // 500ms search debounce
   useEffect(() => {

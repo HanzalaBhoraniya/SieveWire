@@ -92,14 +92,30 @@ impl ContentEncoding {
     }
 }
 
+/// Hard upper bound on decompressed HTTP response body bytes (`32 MiB`) to prevent zip bombs.
+pub const MAX_DECODED_BODY_BYTES: u64 = 32 * 1024 * 1024;
+
 #[derive(Debug, Error)]
 pub enum CodecError {
     #[error("codec I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("zstd decoder error: {0}")]
     Zstd(String),
+    #[error("decompressed body exceeds {MAX_DECODED_BODY_BYTES} byte safety limit")]
+    TooLarge,
     #[error("encoding is not supported for re-compression: {0:?}")]
     UnsupportedRecompress(ContentEncoding),
+}
+
+fn read_bounded<R: Read>(reader: R, out: &mut Vec<u8>) -> Result<(), CodecError> {
+    out.clear();
+    let mut limited = reader.take(MAX_DECODED_BODY_BYTES + 1);
+    limited.read_to_end(out)?;
+    if out.len() as u64 > MAX_DECODED_BODY_BYTES {
+        out.clear();
+        return Err(CodecError::TooLarge);
+    }
+    Ok(())
 }
 
 /// Returns `true` when buffering another chunk would hit or exceed the `10 MiB` cap.
@@ -118,37 +134,40 @@ pub fn has_zlib_header(data: &[u8]) -> bool {
 }
 
 /// Decompress HTTP response body using `gzip`, `deflate` (raw `-15` fallback), `br`, or `zstd`.
+/// Enforces [`MAX_DECODED_BODY_BYTES`] to protect against decompression bombs.
 pub fn decompress_body(encoding: ContentEncoding, input: &[u8]) -> Result<Vec<u8>, CodecError> {
     let mut out = Vec::new();
     match encoding {
-        ContentEncoding::Identity => Ok(input.to_vec()),
+        ContentEncoding::Identity => {
+            if input.len() as u64 > MAX_DECODED_BODY_BYTES {
+                return Err(CodecError::TooLarge);
+            }
+            Ok(input.to_vec())
+        }
         ContentEncoding::Gzip => {
-            let mut decoder = GzDecoder::new(input);
-            decoder.read_to_end(&mut out)?;
+            read_bounded(GzDecoder::new(input), &mut out)?;
             Ok(out)
         }
         ContentEncoding::Deflate => {
             if has_zlib_header(input) {
-                let mut decoder = ZlibDecoder::new(input);
-                if decoder.read_to_end(&mut out).is_ok() {
-                    return Ok(out);
+                match read_bounded(ZlibDecoder::new(input), &mut out) {
+                    Ok(()) => return Ok(out),
+                    Err(CodecError::TooLarge) => return Err(CodecError::TooLarge),
+                    Err(_) => out.clear(),
                 }
-                out.clear();
             }
             // Fallback to raw RFC 1951 deflate (-15 window bits).
-            let mut raw_decoder = DeflateDecoder::new(input);
-            raw_decoder.read_to_end(&mut out)?;
+            read_bounded(DeflateDecoder::new(input), &mut out)?;
             Ok(out)
         }
         ContentEncoding::Brotli => {
-            let mut decoder = brotli::Decompressor::new(input, CODEC_IO_BUFFER_BYTES);
-            decoder.read_to_end(&mut out)?;
+            read_bounded(brotli::Decompressor::new(input, CODEC_IO_BUFFER_BYTES), &mut out)?;
             Ok(out)
         }
         ContentEncoding::Zstd => {
-            let mut decoder = ruzstd::decoding::StreamingDecoder::new(input)
+            let decoder = ruzstd::StreamingDecoder::new(input)
                 .map_err(|e| CodecError::Zstd(e.to_string()))?;
-            decoder.read_to_end(&mut out)?;
+            read_bounded(decoder, &mut out)?;
             Ok(out)
         }
     }
@@ -457,5 +476,16 @@ mod tests {
             doc["log"]["entries"][0]["response"]["content"]["encoding"],
             "base64"
         );
+    }
+
+    #[test]
+    fn gzip_decompression_enforces_size_limit() {
+        let oversized = vec![b'A'; (MAX_DECODED_BODY_BYTES as usize) + 1024];
+        let gz = compress_body(ContentEncoding::Gzip, &oversized).unwrap();
+        assert!(gz.len() < 1024 * 1024);
+        assert!(matches!(
+            decompress_body(ContentEncoding::Gzip, &gz),
+            Err(CodecError::TooLarge)
+        ));
     }
 }

@@ -269,4 +269,29 @@ mod tests {
             .unwrap();
         assert_eq!(store.get_disabled_rules(2).unwrap(), vec!["||a.example^"]);
     }
+
+    #[test]
+    fn rcs_diff_preserves_crlf_and_rejects_unordered_or_overflowing_ops() {
+        let base_crlf = "line1\r\nline2\r\n";
+        let expected_crlf = "line1\r\nline2-new\r\n";
+        let sum = blake3_hex(expected_crlf);
+        let patch = format!(
+            "diff name:crlf.patch checksum:{sum} lines:3\nd2 1\na2 1\nline2-new"
+        );
+        assert_eq!(apply_rcs_diff(base_crlf, &patch).unwrap(), expected_crlf);
+
+        let base_lf_nl = "a\nb\n";
+        let expected_lf_nl = "a\nc\n";
+        let sum_nl = blake3_hex(expected_lf_nl);
+        let patch_nl = format!(
+            "diff name:nl.patch checksum:{sum_nl} lines:3\nd2 1\na2 1\nc"
+        );
+        assert_eq!(apply_rcs_diff(base_lf_nl, &patch_nl).unwrap(), expected_lf_nl);
+
+        let unordered = "diff name:bad.patch lines:2\nd2 1\nd1 1";
+        assert!(apply_rcs_diff("l1\nl2\nl3", unordered).is_err());
+
+        let overflow = format!("diff name:ovf.patch lines:1\nd1 {}", usize::MAX);
+        assert!(apply_rcs_diff("l1\nl2", &overflow).is_err());
+    }
 }

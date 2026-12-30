@@ -75,6 +75,20 @@ pub enum OproxyError {
     Socks5UdpHostnameRejected,
     #[error("HTTP/2 CONNECT header exceeds 8192 bytes")]
     H2HeaderTooLarge,
+    #[error("invalid CONNECT host authority: '{0}'")]
+    InvalidHost(String),
+}
+
+fn validate_authority(host: &str) -> Result<(), OproxyError> {
+    if host.is_empty()
+        || host.len() > 255
+        || host
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f || b == b'/' || b == b'\\' || b == b'@')
+    {
+        return Err(OproxyError::InvalidHost(host.to_string()));
+    }
+    Ok(())
 }
 
 /// Build an HTTP/1.1 `CONNECT host:port` request with optional Basic auth.
@@ -83,8 +97,14 @@ pub fn build_http_connect_request(
     port: u16,
     auth: Option<(&str, &str)>,
 ) -> Result<Vec<u8>, OproxyError> {
+    validate_authority(host)?;
     let mut req = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n");
     if let Some((user, pass)) = auth {
+        if user.bytes().any(|b| b == b'\r' || b == b'\n')
+            || pass.bytes().any(|b| b == b'\r' || b == b'\n')
+        {
+            return Err(OproxyError::InvalidHost("CRLF in proxy credentials".into()));
+        }
         let token = BASE64_STD.encode(format!("{user}:{pass}"));
         req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
     }
@@ -326,5 +346,26 @@ mod tests {
         assert_eq!(map.reverse_lookup(IpAddr::V4(ip4)).as_deref(), Some("example.org"));
         assert_eq!(map.reverse_lookup(IpAddr::V6(ip6)).as_deref(), Some("example.org"));
         assert_eq!(map.assign_v4("example.org"), ip4);
+    }
+
+    #[test]
+    fn connect_rejects_crlf_and_invalid_authority() {
+        assert!(matches!(
+            build_http_connect_request("example.org\r\nX-Evil: 1", 443, None),
+            Err(OproxyError::InvalidHost(_))
+        ));
+        assert!(matches!(
+            build_http_connect_request("user@example.org", 443, None),
+            Err(OproxyError::InvalidHost(_))
+        ));
+        assert!(matches!(
+            build_http_connect_request("", 443, None),
+            Err(OproxyError::InvalidHost(_))
+        ));
+        assert!(matches!(
+            build_http_connect_request("example.org", 443, Some(("u\r\n", "p"))),
+            Err(OproxyError::InvalidHost(_))
+        ));
+        assert!(build_http_connect_request("example.org", 443, Some(("u", "p"))).is_ok());
     }
 }

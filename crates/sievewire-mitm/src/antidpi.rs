@@ -179,13 +179,17 @@ pub fn increase_first_packet_size(http_req: &[u8], cookie_count: usize, value_le
     out
 }
 
-/// Length-preserving HTTP space juggling:
-/// replaces first `"GET "` with `"GET  "` and first `"Host: "` with `"Host:"`.
+/// Length-preserving HTTP space juggling on raw bytes:
+/// replaces first `b"GET "` with `b"GET  "` and first `b"Host: "` with `b"Host:"`.
 pub fn http_space_juggling(http_req: &[u8]) -> Vec<u8> {
-    let text = String::from_utf8_lossy(http_req);
-    let step1 = text.replacen("GET ", "GET  ", 1);
-    let step2 = step1.replacen("Host: ", "Host:", 1);
-    step2.into_bytes()
+    let mut out = http_req.to_vec();
+    if let Some(idx) = out.windows(4).position(|w| w == b"GET ") {
+        out.insert(idx + 4, b' ');
+    }
+    if let Some(idx) = out.windows(6).position(|w| w == b"Host: ") {
+        out.remove(idx + 5);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -225,6 +229,17 @@ mod tests {
         assert_eq!(
             String::from_utf8(juggled).unwrap(),
             "GET  /p HTTP/1.1\r\nHost:example.org\r\n"
+        );
+    }
+
+    #[test]
+    fn http_space_juggling_preserves_non_utf8_bytes() {
+        let req = b"GET /p HTTP/1.1\r\nHost: example.org\r\nX-Raw: \xff\xfe\x00\r\n";
+        let juggled = http_space_juggling(req);
+        assert_eq!(juggled.len(), req.len());
+        assert_eq!(
+            juggled.as_slice(),
+            b"GET  /p HTTP/1.1\r\nHost:example.org\r\nX-Raw: \xff\xfe\x00\r\n"
         );
     }
 }

@@ -10,6 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 sievewire-core = { path = "../sievewire-core" }
 sievewire-dns = { path = "../sievewire-dns" }
+sievewire-filter = { path = "../sievewire-filter" }
 sievewire-flm = { path = "../sievewire-flm" }
 sievewire-ipc = { path = "../sievewire-ipc" }
 sievewire-mitm = { path = "../sievewire-mitm" }
@@ -17,3 +18,4 @@ sievewire-os-win = { path = "../sievewire-os-win" }
 sievewire-tunnel = { path = "../sievewire-tunnel" }
 thiserror.workspace = true
 tokio.workspace = true
+url.workspace = true

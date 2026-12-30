@@ -364,19 +364,32 @@ pub fn apply_hls(body: &str, patterns: &[&str]) -> (String, u32) {
         return (body.to_string(), modified_content_reason::MCR_NONE);
     }
 
+    enum HlsPattern<'a> {
+        Regex(regex::Regex),
+        Literal(&'a str),
+    }
+
+    let compiled: Vec<HlsPattern<'_>> = patterns
+        .iter()
+        .filter_map(|pat| {
+            if pat.len() >= 2 && pat.starts_with('/') && pat.ends_with('/') {
+                regex::Regex::new(&pat[1..pat.len() - 1])
+                    .ok()
+                    .map(HlsPattern::Regex)
+            } else {
+                Some(HlsPattern::Literal(*pat))
+            }
+        })
+        .collect();
+
     let lines: Vec<&str> = body.lines().collect();
     let mut keep = vec![true; lines.len()];
     let mut changed = false;
 
     for (i, line) in lines.iter().enumerate() {
-        let hit = patterns.iter().any(|pat| {
-            if pat.len() >= 2 && pat.starts_with('/') && pat.ends_with('/') {
-                regex::Regex::new(&pat[1..pat.len() - 1])
-                    .map(|re| re.is_match(line))
-                    .unwrap_or(false)
-            } else {
-                line.contains(pat)
-            }
+        let hit = compiled.iter().any(|pat| match pat {
+            HlsPattern::Regex(re) => re.is_match(line),
+            HlsPattern::Literal(s) => line.contains(s),
         });
         if hit {
             keep[i] = false;

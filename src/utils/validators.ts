@@ -100,6 +100,14 @@ export function isValidFallbackDomain(raw: string): { valid: boolean; error?: st
   return { valid: true };
 }
 
+export interface ParsedWgPeer {
+  publicKey: string;
+  endpoint: string;
+  allowedIps: string;
+  presharedKey?: string;
+  persistentKeepalive: number;
+}
+
 export interface ParsedWgConf {
   valid: boolean;
   errors: string[];
@@ -107,10 +115,24 @@ export interface ParsedWgConf {
   address: string;
   dns: string;
   mtu: number;
+  peers: ParsedWgPeer[];
+  peerCount: number;
   peerPublicKey: string;
   endpoint: string;
   allowedIps: string;
   persistentKeepalive: number;
+}
+
+function isValidWireGuardKeyBase64(val: string): boolean {
+  const s = val.trim();
+  if (!s || s.includes('<insert')) return false;
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(s)) return false;
+  try {
+    const raw = atob(s);
+    return raw.length === 32;
+  } catch {
+    return false;
+  }
 }
 
 export function parseWireGuardConf(raw: string): ParsedWgConf {
@@ -120,19 +142,34 @@ export function parseWireGuardConf(raw: string): ParsedWgConf {
   let address = '';
   let dns = '';
   let mtu = 1420;
-  let peerPublicKey = '';
-  let endpoint = '';
-  let allowedIps = '0.0.0.0/0, ::/0';
-  let persistentKeepalive = 25;
+  const peers: ParsedWgPeer[] = [];
+  let currentPeer: ParsedWgPeer | null = null;
+
+  const finalizePeer = () => {
+    if (currentPeer) {
+      peers.push(currentPeer);
+      currentPeer = null;
+    }
+  };
 
   const lines = raw.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line || line.startsWith('#') || line.startsWith(';')) continue;
     if (line.startsWith('[') && line.endsWith(']')) {
+      finalizePeer();
       const name = line.slice(1, -1).trim().toLowerCase();
-      if (name === 'interface' || name === 'peer') section = name;
-      else {
+      if (name === 'interface') {
+        section = 'interface';
+      } else if (name === 'peer') {
+        section = 'peer';
+        currentPeer = {
+          publicKey: '',
+          endpoint: '',
+          allowedIps: '0.0.0.0/0, ::/0',
+          persistentKeepalive: 25,
+        };
+      } else {
         section = 'none';
         errors.push(`Line ${i + 1}: unknown section [${name}]`);
       }
@@ -146,30 +183,51 @@ export function parseWireGuardConf(raw: string): ParsedWgConf {
     const key = line.slice(0, eq).trim().toLowerCase();
     const val = line.slice(eq + 1).trim();
     if (section === 'interface') {
-      if (key === 'privatekey') hasPrivateKey = val.length >= 16 && !val.includes('<insert');
-      else if (key === 'address') address = val;
+      if (key === 'privatekey') {
+        hasPrivateKey = isValidWireGuardKeyBase64(val);
+        if (!hasPrivateKey) {
+          errors.push(`Line ${i + 1}: PrivateKey must be a valid 32-byte base64 WireGuard key`);
+        }
+      } else if (key === 'address') address = val;
       else if (key === 'dns') dns = val;
       else if (key === 'mtu') {
         const n = parseInt(val, 10);
         if (Number.isNaN(n) || n < 576 || n > 9000) errors.push(`Line ${i + 1}: MTU must be 576–9000`);
         else mtu = n;
       }
-    } else if (section === 'peer') {
-      if (key === 'publickey') peerPublicKey = val;
-      else if (key === 'endpoint') endpoint = val;
-      else if (key === 'allowedips') allowedIps = val;
+    } else if (section === 'peer' && currentPeer) {
+      if (key === 'publickey') {
+        if (!isValidWireGuardKeyBase64(val)) {
+          errors.push(`Line ${i + 1}: Peer PublicKey must be a valid 32-byte base64 WireGuard key`);
+        }
+        currentPeer.publicKey = val;
+      } else if (key === 'presharedkey') {
+        if (!isValidWireGuardKeyBase64(val)) {
+          errors.push(`Line ${i + 1}: Peer PresharedKey must be a valid 32-byte base64 WireGuard key`);
+        }
+        currentPeer.presharedKey = val;
+      } else if (key === 'endpoint') currentPeer.endpoint = val;
+      else if (key === 'allowedips') currentPeer.allowedIps = val;
       else if (key === 'persistentkeepalive') {
         const n = parseInt(val, 10);
-        if (!Number.isNaN(n) && n >= 0) persistentKeepalive = n;
+        if (!Number.isNaN(n) && n >= 0) currentPeer.persistentKeepalive = n;
       }
     }
   }
+  finalizePeer();
 
   if (!hasPrivateKey) errors.push('Missing valid [Interface] PrivateKey (placeholder rejected)');
   if (!address) errors.push('Missing [Interface] Address');
-  if (!peerPublicKey) errors.push('Missing [Peer] PublicKey');
-  if (!endpoint) errors.push('Missing [Peer] Endpoint');
+  if (peers.length === 0) {
+    errors.push('Missing at least one [Peer] section');
+  } else {
+    peers.forEach((peer, idx) => {
+      if (!peer.publicKey) errors.push(`Peer ${idx + 1}: Missing PublicKey`);
+      if (!peer.endpoint) errors.push(`Peer ${idx + 1}: Missing Endpoint`);
+    });
+  }
 
+  const primary = peers[0];
   return {
     valid: errors.length === 0,
     errors,
@@ -177,37 +235,77 @@ export function parseWireGuardConf(raw: string): ParsedWgConf {
     address,
     dns,
     mtu,
-    peerPublicKey,
-    endpoint,
-    allowedIps,
-    persistentKeepalive,
+    peers,
+    peerCount: peers.length,
+    peerPublicKey: primary?.publicKey ?? '',
+    endpoint: primary?.endpoint ?? '',
+    allowedIps: primary?.allowedIps ?? '0.0.0.0/0, ::/0',
+    persistentKeepalive: primary?.persistentKeepalive ?? 25,
   };
 }
 
+const PBKDF2_ITERATIONS = 600_000;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function constantTimeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+/**
+ * Browser-preview PBKDF2-SHA256 password hash fallback (600,000 iterations, constant-time verify).
+ * In the native desktop build, parental passwords are hashed and verified by the service via Argon2id.
+ */
 export async function createSaltedHash(secret: string): Promise<string> {
-  const saltBytes = new Uint8Array(12);
+  const saltBytes = new Uint8Array(16);
   crypto.getRandomValues(saltBytes);
-  const saltHex = Array.from(saltBytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  const payload = new TextEncoder().encode(`${saltHex}:${secret}`);
-  const digest = await crypto.subtle.digest('SHA-256', payload);
-  const hashHex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `sw-sha256$${saltHex}$${hashHex}`;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return `sw-pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(saltBytes)}$${bytesToHex(new Uint8Array(bits))}`;
 }
 
 export async function verifySaltedHash(secret: string, stored: string): Promise<boolean> {
   const parts = stored.split('$');
-  if (parts.length !== 3 || parts[0] !== 'sw-sha256') return false;
-  const [, saltHex, expectedHex] = parts;
-  const payload = new TextEncoder().encode(`${saltHex}:${secret}`);
-  const digest = await crypto.subtle.digest('SHA-256', payload);
-  const actualHex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return actualHex === expectedHex;
+  if (parts.length !== 4 || parts[0] !== 'sw-pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 5_000_000) return false;
+  const saltBytes = hexToBytes(parts[2]);
+  const expectedBytes = hexToBytes(parts[3]);
+  if (!saltBytes || !expectedBytes || saltBytes.length < 8 || expectedBytes.length !== 32) return false;
+
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes as BufferSource, iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return constantTimeEqualBytes(new Uint8Array(bits), expectedBytes);
 }
 
 export function formatBytesCompact(bytes: number): string {

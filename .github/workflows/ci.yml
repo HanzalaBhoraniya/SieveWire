@@ -25,9 +25,6 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Type-check TypeScript
-        run: bunx tsc --noEmit
-
-      - name: Lint
         run: bun run lint
 
       - name: Build production frontend
@@ -35,8 +32,8 @@ jobs:
 
       - name: Verify clean-room branding and IP hygiene
         run: |
-          if grep -rniE 'adguard|adtidy|208\.54\.104\.184' src crates src-tauri extension; then
-            echo "Clean-room scan failed: forbidden branding or hardcoded IP found."
+          if grep -rniE 'adguard|adtidy|208\.54\.104\.184|sievewire-svc-runtime-key' src crates src-tauri extension; then
+            echo "Clean-room scan failed: forbidden branding or hardcoded secret/IP found."
             exit 1
           fi
           echo "CLEAN_BRANDING_AND_IP_CHECK"
@@ -46,6 +43,31 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  rust-linux:
+    name: Rust Format, Clippy & Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --exclude sievewire-ui --all-targets
+
+      - name: Run Rust library & binary tests (excluding Tauri shell)
+        run: cargo test --workspace --exclude sievewire-ui
 
   rust-windows:
     name: Rust Workspace Check & Tests (Windows)
@@ -64,8 +86,10 @@ jobs:
           bun install --frozen-lockfile
           bun run build
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2

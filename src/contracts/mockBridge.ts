@@ -121,19 +121,34 @@ function mergeWithDefaults(parsed: Partial<SieveWireSettings>): SieveWireSetting
   };
 }
 
+const CURRENT_SCHEME_VERSION = 1370;
+
 function loadPersisted(): PersistedMockState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PersistedMockState;
-      if (parsed?.settings?.schemeVersion === '1370') {
+      const version = Number(parsed?.settings?.schemeVersion ?? 0);
+      if (parsed?.settings && Number.isFinite(version) && version > 0) {
         const migratedLogs =
           parsed.logs?.length && 'firedBadFilterRules' in parsed.logs[0]
             ? parsed.logs.slice(0, MAX_RECORDS_COUNT)
             : generateSeedLogs(42);
+        if (version > CURRENT_SCHEME_VERSION) {
+          console.warn(
+            `SieveWire settings schema ${version} is newer than ${CURRENT_SCHEME_VERSION}; preserving existing data.`
+          );
+          return {
+            ...parsed,
+            logs: migratedLogs,
+          };
+        }
         return {
           ...parsed,
-          settings: mergeWithDefaults(parsed.settings),
+          settings: {
+            ...mergeWithDefaults(parsed.settings),
+            schemeVersion: '1370',
+          },
           logs: migratedLogs,
         };
       }

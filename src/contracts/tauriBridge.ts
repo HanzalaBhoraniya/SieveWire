@@ -103,12 +103,12 @@ export class TauriSieveWireBridge implements SieveWireBridge {
         return { kind: 'error', errorCode: -32603, errorDescription: 'Empty IPC response from service.' };
       }
       if (!response.ok) {
-        if (response.errorCode === -32601) {
+        if (response.errorCode === -32601 && import.meta.env.DEV) {
           return { kind: 'unimplemented' };
         }
         return {
           kind: 'error',
-          errorCode: response.errorCode || -1,
+          errorCode: response.errorCode || -32000,
           errorDescription:
             response.errorDescription || `IPC call ${service}.${method} failed (${response.errorCode}).`,
         };

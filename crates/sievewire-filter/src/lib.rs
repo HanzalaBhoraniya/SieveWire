@@ -102,6 +102,106 @@ mod tests {
         assert_eq!(matcher.match_request(&req).status, MatchStatus::NotFound);
     }
 
+    #[test]
+    fn matcher_handles_case_denyallow_utf8_and_regex_alternation() {
+        // S1: Uppercase/mixed-case host must still match.
+        let m_case = UrlMatcher::default();
+        m_case.add_rule("||tracker.com^", 1, false).unwrap();
+        let req_upper = MatchRequest {
+            url: "https://TRACKER.com/pixel.js",
+            referrer: None,
+            method: "get",
+            req_type: request_type::SCRIPT,
+        };
+        assert_eq!(m_case.match_request(&req_upper).status, MatchStatus::Blocked);
+
+        // S2: $denyallow exempts listed hosts (and their subdomains) and blocks others.
+        let m_da = UrlMatcher::default();
+        m_da.add_rule("||tracker.com^$denyallow=api.tracker.com", 1, false)
+            .unwrap();
+        let req_exempt = MatchRequest {
+            url: "https://api.tracker.com/v1",
+            referrer: None,
+            method: "get",
+            req_type: request_type::XHR,
+        };
+        let req_sub_exempt = MatchRequest {
+            url: "https://edge.api.tracker.com/v1",
+            referrer: None,
+            method: "get",
+            req_type: request_type::XHR,
+        };
+        let req_blocked = MatchRequest {
+            url: "https://tracker.com/track.js",
+            referrer: None,
+            method: "get",
+            req_type: request_type::SCRIPT,
+        };
+        assert_eq!(m_da.match_request(&req_exempt).status, MatchStatus::NotFound);
+        assert_eq!(
+            m_da.match_request(&req_sub_exempt).status,
+            MatchStatus::NotFound
+        );
+        assert_eq!(m_da.match_request(&req_blocked).status, MatchStatus::Blocked);
+
+        // S3: Non-ASCII URLs with ^-separator rules must never panic or poison the lock.
+        let m_utf8 = UrlMatcher::default();
+        m_utf8.add_rule("abc^def", 1, false).unwrap();
+        let req_utf8 = MatchRequest {
+            url: "https://exämple.com/zzzabc/def",
+            referrer: None,
+            method: "get",
+            req_type: request_type::OTHER,
+        };
+        assert_eq!(m_utf8.match_request(&req_utf8).status, MatchStatus::Blocked);
+
+        // C1: Regex alternations must not be pruned by a bogus literal shortcut.
+        let m_re = UrlMatcher::default();
+        m_re.add_rule("/foo|zzzzzads/", 1, false).unwrap();
+        let req_re = MatchRequest {
+            url: "https://example.org/foobar.js",
+            referrer: None,
+            method: "get",
+            req_type: request_type::SCRIPT,
+        };
+        assert_eq!(m_re.match_request(&req_re).status, MatchStatus::Blocked);
+    }
+
+    #[test]
+    fn modifier_whitelists_csp_trailing_semicolon_and_safesearch_anchor() {
+        // C2: Plain @@ $removeheader whitelist must exempt matching headers.
+        let rh_bl = parse_removeheader(Some("response:x-analytics"), false, false).unwrap();
+        let rh_wl = parse_removeheader(Some("response:x-analytics"), true, false).unwrap();
+        let mut headers = vec![("X-Analytics".to_string(), "1".to_string())];
+        let (bits, removed) =
+            apply_removeheader(&mut headers, &[rh_bl, rh_wl], HeaderMessageKind::Response);
+        assert_eq!(bits, 0);
+        assert!(removed.is_empty());
+        assert_eq!(headers.len(), 1);
+
+        // C3: Plain @@ $removeparam whitelist must protect matching parameters.
+        let rp_bl = parse_removeparam(Some("token"), false, false).unwrap();
+        let rp_wl = parse_removeparam(Some("token"), true, false).unwrap();
+        let (url_out, rp_bits, rp_removed) =
+            apply_removeparam("https://example.org/?token=abc", &[rp_bl, rp_wl]);
+        assert_eq!(url_out, "https://example.org/?token=abc");
+        assert_eq!(rp_bits, 0);
+        assert!(rp_removed.is_empty());
+
+        // C17: Cookie Expires header shorter than rule Max-Age must NOT be extended.
+        let now = Utc::now();
+        let soon = (now + chrono::Duration::seconds(30)).to_rfc2822();
+        let c_long = parse_cookie_rule(Some("sid;maxAge=3600"), false, false).unwrap();
+        assert!(apply_cookie_response(&format!("sid=1; Expires={soon}"), &[c_long], now).is_none());
+
+        // I8: Trailing semicolon in CSP header must be accepted.
+        assert!(validate_csp_header("default-src 'self';").is_ok());
+
+        // I9: Unrelated host containing "google.com/search" in query must NOT trigger SafeSearch.
+        let unrelated = apply_safe_search("https://evil.example/?next=google.com/search?q=cat");
+        assert_eq!(unrelated.action_bits, 0);
+    }
+
     // -----------------------------------------------------------------------
     // 4.2 Modifiers
     // -----------------------------------------------------------------------

@@ -197,10 +197,7 @@ fn eval_header_decision(rules: &[RemoveHeaderRule], kind: HeaderMessageKind, nam
     if matched_important_wl {
         return false;
     }
-    if matched_bl {
-        return true;
-    }
-    !matched_wl && false
+    matched_bl && !matched_wl
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +294,12 @@ pub fn apply_removeparam(raw_url: &str, rules: &[RemoveParamRule]) -> (String, u
         let wl_important = rules
             .iter()
             .any(|r| r.is_whitelist && r.is_important && r.matches_pair(&k, &v));
-        let bl = !wl_important && rules.iter().any(|r| !r.is_whitelist && r.matches_pair(&k, &v));
+        let wl = rules
+            .iter()
+            .any(|r| r.is_whitelist && r.matches_pair(&k, &v));
+        let bl = !wl_important
+            && !wl
+            && rules.iter().any(|r| !r.is_whitelist && r.matches_pair(&k, &v));
         if bl {
             removed.push(k);
         } else {
@@ -329,19 +331,24 @@ pub fn apply_removeparam(raw_url: &str, rules: &[RemoveParamRule]) -> (String, u
 // `$csp`, `$permissions`, `$referrerpolicy`
 // ---------------------------------------------------------------------------
 
-/// Validates a CSP directive string (rejects empty or empty semicolon directives like `a;;;b`).
+/// Validates a CSP directive string (rejects empty or empty semicolon directives like `a;;;b`,
+/// while allowing a standard trailing semicolon such as `default-src 'self';`).
 pub fn validate_csp_header(value: &str) -> Result<(), ModifierError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(ModifierError::InvalidCsp("empty CSP".to_string()));
     }
-    for part in trimmed.split(';') {
+    if trimmed.contains('\r') || trimmed.contains('\n') {
+        return Err(ModifierError::InvalidCsp("newline not allowed".to_string()));
+    }
+    let body = trimmed.strip_suffix(';').unwrap_or(trimmed).trim();
+    if body.is_empty() {
+        return Err(ModifierError::InvalidCsp(trimmed.to_string()));
+    }
+    for part in body.split(';') {
         if part.trim().is_empty() {
             return Err(ModifierError::InvalidCsp(trimmed.to_string()));
         }
-    }
-    if trimmed.contains('\r') || trimmed.contains('\n') {
-        return Err(ModifierError::InvalidCsp("newline not allowed".to_string()));
     }
     Ok(())
 }
@@ -581,17 +588,34 @@ pub fn apply_cookie_response(
             changed = true;
         }
         if let Some(target_max_age) = rule.max_age {
-            let existing_max_age = segments.iter().find_map(|s| {
+            let max_age_secs = segments.iter().find_map(|s| {
                 let lower = s.to_ascii_lowercase();
-                if let Some(v) = lower.strip_prefix("max-age=") {
-                    v.trim().parse::<i32>().ok()
-                } else {
-                    None
-                }
+                lower.strip_prefix("max-age=").and_then(|v| v.trim().parse::<i64>().ok())
             });
+            let expires_secs = segments.iter().find_map(|s| {
+                let idx = s.find('=')?;
+                if !s[..idx].trim().eq_ignore_ascii_case("expires") {
+                    return None;
+                }
+                let raw = s[idx + 1..].trim();
+                let dt = DateTime::parse_from_rfc2822(raw)
+                    .map(|d| d.with_timezone(&Utc))
+                    .or_else(|_| {
+                        chrono::NaiveDateTime::parse_from_str(raw, "%a, %d %b %Y %H:%M:%S GMT")
+                            .map(|n| n.and_utc())
+                    })
+                    .ok()?;
+                Some((dt - now_utc).num_seconds())
+            });
+            let existing_lifetime = match (max_age_secs, expires_secs) {
+                (Some(m), Some(e)) => Some(m.min(e)),
+                (Some(m), None) => Some(m),
+                (None, Some(e)) => Some(e),
+                (None, None) => None,
+            };
             // Never extend an already-shorter cookie lifetime (specs/04 §4.2 return codes 3/4)
-            let should_clamp = match existing_max_age {
-                Some(cur) => cur > target_max_age,
+            let should_clamp = match existing_lifetime {
+                Some(cur) => cur > i64::from(target_max_age),
                 None => true,
             };
             if should_clamp {

@@ -65,7 +65,9 @@ export function AntiDpiAndTunnelView({ route }: { route: RouteName }) {
       } else {
         setBanner({
           tone: 'success',
-          msg: 'WireGuard profile imported. PrivateKey is stored securely and never echoed in plaintext summaries.',
+          msg: `WireGuard profile imported (${parsed.peerCount} ${
+            parsed.peerCount === 1 ? 'peer' : 'peers'
+          }). PrivateKey is stored securely and never echoed in plaintext summaries.`,
         });
       }
     };

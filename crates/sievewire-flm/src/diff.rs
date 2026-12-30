@@ -126,6 +126,8 @@ fn parse_rcs_command(cmd: &str) -> Result<(char, usize, usize), ParserError> {
 /// unkeyed BLAKE3 hash before returning.
 pub fn apply_rcs_diff(base_text: &str, patch_text: &str) -> Result<String, ParserError> {
     let (directive, body) = parse_diff_patch(patch_text)?;
+    let had_trailing_nl = base_text.ends_with('\n');
+    let sep = if base_text.contains("\r\n") { "\r\n" } else { "\n" };
     let base_lines: Vec<String> = base_text.lines().map(ToOwned::to_owned).collect();
 
     let mut ops = Vec::new();
@@ -140,9 +142,20 @@ pub fn apply_rcs_diff(base_text: &str, patch_text: &str) -> Result<String, Parse
         i += 1;
         match op {
             'd' => {
-                if line == 0 || line + count - 1 > base_lines.len() {
+                if count == 0 || line == 0 {
                     return Err(ParserError::DiffLineOutOfBounds {
-                        requested: line.saturating_add(count.saturating_sub(1)),
+                        requested: line,
+                        available: base_lines.len(),
+                    });
+                }
+                let last = line
+                    .checked_add(count - 1)
+                    .ok_or_else(|| ParserError::BrokenPatch {
+                        reason: "RCS delete range overflow".to_string(),
+                    })?;
+                if last > base_lines.len() {
+                    return Err(ParserError::DiffLineOutOfBounds {
+                        requested: last,
                         available: base_lines.len(),
                     });
                 }
@@ -158,16 +171,19 @@ pub fn apply_rcs_diff(base_text: &str, patch_text: &str) -> Result<String, Parse
                         available: base_lines.len(),
                     });
                 }
-                if i + count > body.len() {
+                let end = i.checked_add(count).ok_or_else(|| ParserError::BrokenPatch {
+                    reason: "RCS add count overflow".to_string(),
+                })?;
+                if end > body.len() {
                     return Err(ParserError::BrokenPatch {
                         reason: format!("Patch truncated while reading {count} added lines"),
                     });
                 }
-                let added = body[i..i + count]
+                let added = body[i..end]
                     .iter()
                     .map(|s| (*s).to_string())
                     .collect();
-                i += count;
+                i = end;
                 ops.push(EditOp::Add {
                     after_line: line,
                     lines: added,
@@ -175,6 +191,17 @@ pub fn apply_rcs_diff(base_text: &str, patch_text: &str) -> Result<String, Parse
             }
             _ => unreachable!(),
         }
+    }
+
+    // Validate strict ascending base-line ordering before reversing.
+    let op_line = |e: &EditOp| match e {
+        EditOp::Delete { start_line, .. } => *start_line,
+        EditOp::Add { after_line, .. } => *after_line,
+    };
+    if ops.windows(2).any(|w| op_line(&w[0]) > op_line(&w[1])) {
+        return Err(ParserError::BrokenPatch {
+            reason: "RCS edit commands must be in ascending line order".to_string(),
+        });
     }
 
     // Apply edits onto base lines (RCS diffs target base line indices; apply in reverse order).
@@ -191,7 +218,10 @@ pub fn apply_rcs_diff(base_text: &str, patch_text: &str) -> Result<String, Parse
         }
     }
 
-    let output = result.join("\n");
+    let mut output = result.join(sep);
+    if had_trailing_nl {
+        output.push_str(sep);
+    }
     if let Some(expected_hash) = directive.checksum {
         let actual_hash = blake3_hex(&output);
         if !constant_time_eq(&actual_hash, &expected_hash) {
