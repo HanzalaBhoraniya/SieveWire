@@ -176,11 +176,12 @@ pub fn process_http_request(
     }
 
     // 4. First-party cookie clamp (ttl == 0 removes all "Cookie" headers)
-    if cfg.block_first_party_cookies && !is_third_party {
-        if clamp_request_cookies(headers, cfg.block_first_party_cookies_min) {
-            out.applied_options |= stealth_option::ASMO_BLOCK_FIRST_PARTY_COOKIES;
-            out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
-        }
+    if cfg.block_first_party_cookies
+        && !is_third_party
+        && clamp_request_cookies(headers, cfg.block_first_party_cookies_min)
+    {
+        out.applied_options |= stealth_option::ASMO_BLOCK_FIRST_PARTY_COOKIES;
+        out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
     }
 
     // 5. Strip X-Client-Data
@@ -206,11 +207,12 @@ pub fn process_http_request(
 
     // 7. Third-party-only protections
     if is_third_party {
-        if cfg.block_third_party_cookies && !allow_3p_cookie_exempt {
-            if clamp_request_cookies(headers, cfg.block_third_party_cookies_min) {
-                out.applied_options |= stealth_option::ASMO_BLOCK_THIRD_PARTY_COOKIES;
-                out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
-            }
+        if cfg.block_third_party_cookies
+            && !allow_3p_cookie_exempt
+            && clamp_request_cookies(headers, cfg.block_third_party_cookies_min)
+        {
+            out.applied_options |= stealth_option::ASMO_BLOCK_THIRD_PARTY_COOKIES;
+            out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
         }
         if cfg.disable_third_party_cache && remove_header(headers, "If-None-Match") {
             out.applied_options |= stealth_option::ASMO_DISABLE_THIRD_PARTY_CACHE;
@@ -241,19 +243,21 @@ pub fn process_http_response(
         return out;
     }
 
-    if cfg.block_first_party_cookies && !is_third_party {
-        if clamp_response_cookies(headers, cfg.block_first_party_cookies_min) {
-            out.applied_options |= stealth_option::ASMO_BLOCK_FIRST_PARTY_COOKIES;
-            out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
-        }
+    if cfg.block_first_party_cookies
+        && !is_third_party
+        && clamp_response_cookies(headers, cfg.block_first_party_cookies_min)
+    {
+        out.applied_options |= stealth_option::ASMO_BLOCK_FIRST_PARTY_COOKIES;
+        out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
     }
 
     if is_third_party {
-        if cfg.block_third_party_cookies && !allow_3p_cookie_exempt {
-            if clamp_response_cookies(headers, cfg.block_third_party_cookies_min) {
-                out.applied_options |= stealth_option::ASMO_BLOCK_THIRD_PARTY_COOKIES;
-                out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
-            }
+        if cfg.block_third_party_cookies
+            && !allow_3p_cookie_exempt
+            && clamp_response_cookies(headers, cfg.block_third_party_cookies_min)
+        {
+            out.applied_options |= stealth_option::ASMO_BLOCK_THIRD_PARTY_COOKIES;
+            out.modified_meta_bits |= modified_meta_reason::MMR_STEALTHMODE;
         }
         if cfg.disable_third_party_cache && remove_header(headers, "ETag") {
             out.applied_options |= stealth_option::ASMO_DISABLE_THIRD_PARTY_CACHE;
@@ -323,15 +327,13 @@ pub fn build_script_query(cfg: &StealthConfig, is_third_party: bool) -> String {
     }
 
     let mut tokens: Vec<String> = Vec::new();
-    if cfg.hide_user_agent {
-        if !cfg.custom_user_agent.trim().is_empty() {
-            let ua = cfg.custom_user_agent.trim();
-            tokens.push(format!("st-ua={}", url_encode(ua)));
-            if let Some(ch) = derive_ch_ua(ua) {
-                tokens.push(format!("st-ch-brands={}", url_encode(ch.brands)));
-                tokens.push(format!("st-ch-mobile={}", if ch.mobile == "?0" { "false" } else { "true" }));
-                tokens.push(format!("st-ch-platform={}", url_encode(ch.platform)));
-            }
+    if cfg.hide_user_agent && !cfg.custom_user_agent.trim().is_empty() {
+        let ua = cfg.custom_user_agent.trim();
+        tokens.push(format!("st-ua={}", url_encode(ua)));
+        if let Some(ch) = derive_ch_ua(ua) {
+            tokens.push(format!("st-ch-brands={}", url_encode(ch.brands)));
+            tokens.push(format!("st-ch-mobile={}", if ch.mobile == "?0" { "false" } else { "true" }));
+            tokens.push(format!("st-ch-platform={}", url_encode(ch.platform)));
         }
     }
     if cfg.prevent_webrtc_ip_leak {

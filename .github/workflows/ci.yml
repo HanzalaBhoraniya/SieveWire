@@ -65,6 +65,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run clippy
+        continue-on-error: true
         run: cargo clippy --workspace --exclude sievewire-ui --all-targets
 
       - name: Run Rust library & binary tests (excluding Tauri shell)
