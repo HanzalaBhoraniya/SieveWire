@@ -1,19 +1,28 @@
 import { SieveWireBridge } from './bridge';
 import { MockSieveWireBridge } from './mockBridge';
 import {
+  AnnoyancesSettings,
   AntiDpiConfiguration,
+  AppInfoEntry,
   CommonStatistics,
   DetailedStatistics,
   DnsServerEntry,
   DnsSettings,
+  FilterListInfo,
   FilteringLogRecord,
   GeneralSettings,
   GeneratedRuleTemplates,
+  NetworkSettings,
   OperationResult,
+  ParentalControlSettings,
+  ProtectionSettings,
   ProtectionState,
   ServiceEvent,
   SieveWireSettings,
   StatisticsSettings,
+  StealthModeSettings,
+  UpdateInfo,
+  UserScriptInfo,
   WindowsAdvancedSettings,
   WindowsPrivacyKey,
   WireGuardSettings,
@@ -74,12 +83,30 @@ export class TauriSieveWireBridge implements SieveWireBridge {
   private eventPollTimer: ReturnType<typeof setInterval> | null = null;
   private subscriberId: number | null = null;
   private unsubscribeFallback: (() => void) | null = null;
+  private hasWarnedMockFallback = false;
 
   constructor() {
-    this.unsubscribeFallback = this.fallback.events.subscribe((event) => {
-      this.dispatchLocalEvent(event);
-    });
-    void this.startEventPolling();
+    if (!getTauriInvoke()) {
+      this.enableFallbackEvents('Tauri invoke unavailable');
+    } else {
+      void this.startEventPolling();
+    }
+  }
+
+  private warnMockFallback(reason: string): void {
+    if (!this.hasWarnedMockFallback) {
+      this.hasWarnedMockFallback = true;
+      console.warn(`[SieveWire] TauriSieveWireBridge falling back to MockSieveWireBridge (${reason}).`);
+    }
+  }
+
+  private enableFallbackEvents(reason: string): void {
+    this.warnMockFallback(reason);
+    if (!this.unsubscribeFallback) {
+      this.unsubscribeFallback = this.fallback.events.subscribe((event) => {
+        this.dispatchLocalEvent(event);
+      });
+    }
   }
 
   private async ipcCall<T>(
@@ -152,6 +179,7 @@ export class TauriSieveWireBridge implements SieveWireBridge {
     if (res.kind === 'error') {
       return errorResult(res.errorCode, res.errorDescription);
     }
+    this.warnMockFallback(`${service}.${method}`);
     return fallbackCall();
   }
 
@@ -166,6 +194,7 @@ export class TauriSieveWireBridge implements SieveWireBridge {
     if (res.kind === 'error') {
       throw new Error(res.errorDescription);
     }
+    this.warnMockFallback(`${service}.${method}`);
     return fallbackCall();
   }
 
@@ -187,6 +216,10 @@ export class TauriSieveWireBridge implements SieveWireBridge {
 
   private async startEventPolling(): Promise<void> {
     const sub = await this.ipcCall<{ subscriberId: number }>('events', 'subscribe');
+    if (sub.kind === 'unimplemented') {
+      this.enableFallbackEvents('events.subscribe unimplemented');
+      return;
+    }
     if (sub.kind !== 'ok' || typeof sub.value?.subscriberId !== 'number') {
       return;
     }
@@ -254,12 +287,131 @@ export class TauriSieveWireBridge implements SieveWireBridge {
       ),
   };
 
-  adBlocking: SieveWireBridge['adBlocking'] = this.fallback.adBlocking;
-  regionalFilters: SieveWireBridge['regionalFilters'] = this.fallback.regionalFilters;
-  annoyances: SieveWireBridge['annoyances'] = this.fallback.annoyances;
-  browsingSecurity: SieveWireBridge['browsingSecurity'] = this.fallback.browsingSecurity;
-  parentalControl: SieveWireBridge['parentalControl'] = this.fallback.parentalControl;
-  tracking: SieveWireBridge['tracking'] = this.fallback.tracking;
+  adBlocking: SieveWireBridge['adBlocking'] = {
+    getSettings: () =>
+      this.callData<ProtectionSettings>('adBlocking', 'getSettings', {}, () =>
+        this.fallback.adBlocking.getSettings()
+      ),
+    setSettings: (patch) =>
+      this.callOperation('adBlocking', 'setSettings', { patch }, () =>
+        this.fallback.adBlocking.setSettings(patch)
+      ),
+    getFilterLists: () =>
+      this.callData<FilterListInfo[]>('adBlocking', 'getFilterLists', {}, () =>
+        this.fallback.adBlocking.getFilterLists()
+      ),
+    toggleFilterList: (id, enabled) =>
+      this.callOperation('adBlocking', 'toggleFilterList', { id, enabled }, () =>
+        this.fallback.adBlocking.toggleFilterList(id, enabled)
+      ),
+    addCustomSubscription: (name, sourceUrl, category, requiresConsent) =>
+      this.callOperation(
+        'adBlocking',
+        'addCustomSubscription',
+        { name, sourceUrl, category, requiresConsent },
+        () =>
+          this.fallback.adBlocking.addCustomSubscription(name, sourceUrl, category, requiresConsent)
+      ),
+    removeFilterList: (id) =>
+      this.callOperation('adBlocking', 'removeFilterList', { id }, () =>
+        this.fallback.adBlocking.removeFilterList(id)
+      ),
+    checkForFilterUpdates: () =>
+      this.callData<FilterListInfo[]>('adBlocking', 'checkForFilterUpdates', {}, () =>
+        this.fallback.adBlocking.checkForFilterUpdates()
+      ),
+  };
+
+  regionalFilters: SieveWireBridge['regionalFilters'] = {
+    getLanguageCodes: () =>
+      this.callData<string[]>('regionalFilters', 'getLanguageCodes', {}, () =>
+        this.fallback.regionalFilters.getLanguageCodes()
+      ),
+    setLanguageCodes: (codes) =>
+      this.callOperation('regionalFilters', 'setLanguageCodes', { codes }, () =>
+        this.fallback.regionalFilters.setLanguageCodes(codes)
+      ),
+  };
+
+  annoyances: SieveWireBridge['annoyances'] = {
+    getSettings: () =>
+      this.callData<AnnoyancesSettings>('annoyances', 'getSettings', {}, () =>
+        this.fallback.annoyances.getSettings()
+      ),
+    setSettings: (patch) =>
+      this.callOperation('annoyances', 'setSettings', { patch }, () =>
+        this.fallback.annoyances.setSettings(patch)
+      ),
+    setForcedFiltersConsent: (granted) =>
+      this.callOperation('annoyances', 'setForcedFiltersConsent', { granted }, () =>
+        this.fallback.annoyances.setForcedFiltersConsent(granted)
+      ),
+  };
+
+  browsingSecurity: SieveWireBridge['browsingSecurity'] = {
+    isEnabled: () =>
+      this.callData<boolean>('browsingSecurity', 'isEnabled', {}, () =>
+        this.fallback.browsingSecurity.isEnabled()
+      ),
+    setEnabled: (enabled) =>
+      this.callOperation('browsingSecurity', 'setEnabled', { enabled }, () =>
+        this.fallback.browsingSecurity.setEnabled(enabled)
+      ),
+  };
+
+  parentalControl: SieveWireBridge['parentalControl'] = {
+    getSettings: () =>
+      this.callData<ParentalControlSettings>('parentalControl', 'getSettings', {}, () =>
+        this.fallback.parentalControl.getSettings()
+      ),
+    setSettings: (patch) =>
+      this.callOperation('parentalControl', 'setSettings', { patch }, () =>
+        this.fallback.parentalControl.setSettings(patch)
+      ),
+    setPassword: (password) =>
+      this.callOperation('parentalControl', 'setPassword', { password }, () =>
+        this.fallback.parentalControl.setPassword(password)
+      ),
+    verifyPassword: (password) =>
+      this.callData<boolean>('parentalControl', 'verifyPassword', { password }, () =>
+        this.fallback.parentalControl.verifyPassword(password)
+      ),
+    clearPassword: () =>
+      this.callOperation('parentalControl', 'clearPassword', {}, () =>
+        this.fallback.parentalControl.clearPassword()
+      ),
+    getAllowlist: () =>
+      this.callData<string[]>('parentalControl', 'getAllowlist', {}, () =>
+        this.fallback.parentalControl.getAllowlist()
+      ),
+    getBlocklist: () =>
+      this.callData<string[]>('parentalControl', 'getBlocklist', {}, () =>
+        this.fallback.parentalControl.getBlocklist()
+      ),
+    setAllowlist: (domains) =>
+      this.callOperation('parentalControl', 'setAllowlist', { domains }, () =>
+        this.fallback.parentalControl.setAllowlist(domains)
+      ),
+    setBlocklist: (domains) =>
+      this.callOperation('parentalControl', 'setBlocklist', { domains }, () =>
+        this.fallback.parentalControl.setBlocklist(domains)
+      ),
+  };
+
+  tracking: SieveWireBridge['tracking'] = {
+    getSettings: () =>
+      this.callData<StealthModeSettings>('tracking', 'getSettings', {}, () =>
+        this.fallback.tracking.getSettings()
+      ),
+    setSettings: (patch) =>
+      this.callOperation('tracking', 'setSettings', { patch }, () =>
+        this.fallback.tracking.setSettings(patch)
+      ),
+    resetToLevel: (level) =>
+      this.callOperation('tracking', 'resetToLevel', { level }, () =>
+        this.fallback.tracking.resetToLevel(level)
+      ),
+  };
 
   dns: SieveWireBridge['dns'] = {
     getSettings: () =>
@@ -323,9 +475,106 @@ export class TauriSieveWireBridge implements SieveWireBridge {
       ),
   };
 
-  extensions: SieveWireBridge['extensions'] = this.fallback.extensions;
-  network: SieveWireBridge['network'] = this.fallback.network;
-  apps: SieveWireBridge['apps'] = this.fallback.apps;
+  extensions: SieveWireBridge['extensions'] = {
+    getUserscripts: () =>
+      this.callData<UserScriptInfo[]>('extensions', 'getUserscripts', {}, () =>
+        this.fallback.extensions.getUserscripts()
+      ),
+    toggleUserscript: (id, enabled) =>
+      this.callOperation('extensions', 'toggleUserscript', { id, enabled }, () =>
+        this.fallback.extensions.toggleUserscript(id, enabled)
+      ),
+    saveUserscript: (script) =>
+      this.callOperation('extensions', 'saveUserscript', { script }, () =>
+        this.fallback.extensions.saveUserscript(script)
+      ),
+    addUserscript: (script) =>
+      this.callOperation('extensions', 'addUserscript', { script }, () =>
+        this.fallback.extensions.addUserscript(script)
+      ),
+    deleteUserscript: (id) =>
+      this.callOperation('extensions', 'deleteUserscript', { id }, () =>
+        this.fallback.extensions.deleteUserscript(id)
+      ),
+    checkUpdates: () =>
+      this.callOperation('extensions', 'checkUpdates', {}, () =>
+        this.fallback.extensions.checkUpdates()
+      ),
+    upsertGmValue: (scriptId, entry) =>
+      this.callOperation('extensions', 'upsertGmValue', { scriptId, entry }, () =>
+        this.fallback.extensions.upsertGmValue(scriptId, entry)
+      ),
+    deleteGmValue: (scriptId, key) =>
+      this.callOperation('extensions', 'deleteGmValue', { scriptId, key }, () =>
+        this.fallback.extensions.deleteGmValue(scriptId, key)
+      ),
+    clearGmValues: (scriptId) =>
+      this.callOperation('extensions', 'clearGmValues', { scriptId }, () =>
+        this.fallback.extensions.clearGmValues(scriptId)
+      ),
+  };
+
+  network: SieveWireBridge['network'] = {
+    getSettings: () =>
+      this.callData<NetworkSettings>('network', 'getSettings', {}, () =>
+        this.fallback.network.getSettings()
+      ),
+    setSettings: (patch) =>
+      this.callOperation('network', 'setSettings', { patch }, () =>
+        this.fallback.network.setSettings(patch)
+      ),
+    setHttpsExclusions: (domains) =>
+      this.callOperation('network', 'setHttpsExclusions', { domains }, () =>
+        this.fallback.network.setHttpsExclusions(domains)
+      ),
+    setEvExclusions: (domains) =>
+      this.callOperation('network', 'setEvExclusions', { domains }, () =>
+        this.fallback.network.setEvExclusions(domains)
+      ),
+    reinstallCertificate: () =>
+      this.callOperation('network', 'reinstallCertificate', {}, () =>
+        this.fallback.network.reinstallCertificate()
+      ),
+  };
+
+  apps: SieveWireBridge['apps'] = {
+    getApplications: () =>
+      this.callData<AppInfoEntry[]>('apps', 'getApplications', {}, () =>
+        this.fallback.apps.getApplications()
+      ),
+    setFilteringStatus: (uid, filterTraffic, filterHttps, routeThroughTunnel) =>
+      this.callOperation(
+        'apps',
+        'setFilteringStatus',
+        { uid, filterTraffic, filterHttps, routeThroughTunnel },
+        () =>
+          this.fallback.apps.setFilteringStatus(uid, filterTraffic, filterHttps, routeThroughTunnel)
+      ),
+    setFilterAllStatus: (filterTraffic) =>
+      this.callOperation('apps', 'setFilterAllStatus', { filterTraffic }, () =>
+        this.fallback.apps.setFilterAllStatus(filterTraffic)
+      ),
+    setRouteAllStatus: (routeThroughTunnel) =>
+      this.callOperation('apps', 'setRouteAllStatus', { routeThroughTunnel }, () =>
+        this.fallback.apps.setRouteAllStatus(routeThroughTunnel)
+      ),
+    setFilterUnknownApps: (enabled) =>
+      this.callOperation('apps', 'setFilterUnknownApps', { enabled }, () =>
+        this.fallback.apps.setFilterUnknownApps(enabled)
+      ),
+    addCustomApp: (name, path, category) =>
+      this.callOperation('apps', 'addCustomApp', { name, path, category }, () =>
+        this.fallback.apps.addCustomApp(name, path, category)
+      ),
+    removeApp: (uid) =>
+      this.callOperation('apps', 'removeApp', { uid }, () => this.fallback.apps.removeApp(uid)),
+    resetAppToDefaults: (uid) =>
+      this.callOperation('apps', 'resetAppToDefaults', { uid }, () =>
+        this.fallback.apps.resetAppToDefaults(uid)
+      ),
+    resetToDefaults: () =>
+      this.callOperation('apps', 'resetToDefaults', {}, () => this.fallback.apps.resetToDefaults()),
+  };
 
   windowsPrivacy: SieveWireBridge['windowsPrivacy'] = {
     getPolicyKeys: async () => {
@@ -354,6 +603,7 @@ export class TauriSieveWireBridge implements SieveWireBridge {
           };
         });
       }
+      this.warnMockFallback('windowsPrivacy.getPolicyKeys');
       return this.fallback.windowsPrivacy.getPolicyKeys();
     },
     togglePolicyGroup: (group, blocked) =>
@@ -466,7 +716,24 @@ export class TauriSieveWireBridge implements SieveWireBridge {
       ),
   };
 
-  updates: SieveWireBridge['updates'] = this.fallback.updates;
+  updates: SieveWireBridge['updates'] = {
+    getUpdateInfo: () =>
+      this.callData<UpdateInfo>('updates', 'getUpdateInfo', {}, () =>
+        this.fallback.updates.getUpdateInfo()
+      ),
+    checkForUpdates: () =>
+      this.callData<UpdateInfo>('updates', 'checkForUpdates', {}, () =>
+        this.fallback.updates.checkForUpdates()
+      ),
+    setChannel: (channel) =>
+      this.callOperation('updates', 'setChannel', { channel }, () =>
+        this.fallback.updates.setChannel(channel)
+      ),
+    simulateUpdateState: (state) =>
+      this.callData<UpdateInfo>('updates', 'simulateUpdateState', { state }, () =>
+        this.fallback.updates.simulateUpdateState(state)
+      ),
+  };
 
   settings: SieveWireBridge['settings'] = {
     getEntireSettings: () =>

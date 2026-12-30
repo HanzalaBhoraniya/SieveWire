@@ -33,6 +33,17 @@ export function HomeView() {
   const enabledListCount = settings?.filterLists.filter((f) => f.enabled).length ?? 0;
   const showWizardBanner = settings?.wizardSettings.isWizardNeeded ?? false;
   const [dailyStats, setDailyStats] = useState<DetailedStatistics | null>(null);
+  const [isToggling, setIsToggling] = useState(false);
+
+  const handleToggleProtection = async () => {
+    if (isToggling) return;
+    setIsToggling(true);
+    try {
+      await toggleProtection();
+    } finally {
+      setIsToggling(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -103,15 +114,18 @@ export function HomeView() {
                 <span className="mx-2" aria-hidden="true">·</span>
                 {enabledListCount} active lists
                 <span className="mx-2" aria-hidden="true">·</span>
-                Persisted via MockSieveWireBridge
+                {sieveWireBridge.mode === 'tauri-ipc'
+                  ? 'Connected via Tauri IPC'
+                  : 'Demo mode (MockSieveWireBridge)'}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => toggleProtection()}
-            className={`inline-flex h-10 shrink-0 items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors whitespace-nowrap ${
+            disabled={isToggling}
+            onClick={() => void handleToggleProtection()}
+            className={`inline-flex h-10 shrink-0 items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${
               isActive
                 ? 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white'
                 : 'bg-blue-600 text-white hover:bg-blue-700'

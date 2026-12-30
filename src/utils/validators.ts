@@ -59,24 +59,41 @@ export function isValidDnsUpstream(
   if (protocol === 'System') return { valid: true };
   if (!s) return { valid: false, error: 'Upstream address is required.' };
   if (s.startsWith('sdns://')) {
-    return s.length >= 12
+    return s.length >= 12 && !/\s/.test(s)
       ? { valid: true }
-      : { valid: false, error: 'DNS stamp (sdns://) looks truncated.' };
+      : { valid: false, error: 'DNS stamp (sdns://) looks truncated or contains whitespace.' };
   }
+  const validateUrlUpstream = (
+    expectedProtocol: 'https:' | 'tls:' | 'quic:',
+    label: string
+  ): { valid: boolean; error?: string } => {
+    if (/\s/.test(s)) {
+      return { valid: false, error: `${label} upstream must not contain whitespace.` };
+    }
+    if (!s.startsWith(`${expectedProtocol}//`)) {
+      return {
+        valid: false,
+        error: `${label} upstream must start with ${expectedProtocol}// or sdns://.`,
+      };
+    }
+    try {
+      const u = new URL(s);
+      if (u.protocol !== expectedProtocol || !u.hostname) {
+        return { valid: false, error: `${label} upstream must include a valid hostname.` };
+      }
+      return { valid: true };
+    } catch {
+      return { valid: false, error: `${label} upstream URL is invalid.` };
+    }
+  };
   if (protocol === 'DoH') {
-    return s.startsWith('https://')
-      ? { valid: true }
-      : { valid: false, error: 'DoH upstream must start with https:// or sdns://.' };
+    return validateUrlUpstream('https:', 'DoH');
   }
   if (protocol === 'DoT') {
-    return s.startsWith('tls://')
-      ? { valid: true }
-      : { valid: false, error: 'DoT upstream must start with tls:// or sdns://.' };
+    return validateUrlUpstream('tls:', 'DoT');
   }
   if (protocol === 'DoQ') {
-    return s.startsWith('quic://')
-      ? { valid: true }
-      : { valid: false, error: 'DoQ upstream must start with quic:// or sdns://.' };
+    return validateUrlUpstream('quic:', 'DoQ');
   }
   if (protocol === 'DNSCrypt') {
     return s.startsWith('sdns://')
@@ -96,6 +113,9 @@ export function isValidFallbackDomain(raw: string): { valid: boolean; error?: st
   }
   if (!/^[a-zA-Z0-9_.*-]+$/.test(s)) {
     return { valid: false, error: 'Only a-z, A-Z, 0-9, _, -, ., and non-trailing * are allowed.' };
+  }
+  if (s.startsWith('.') || s.endsWith('.') || s.includes('..') || !/[a-zA-Z0-9]/.test(s)) {
+    return { valid: false, error: 'Enter a valid domain pattern without leading, trailing, or consecutive dots.' };
   }
   return { valid: true };
 }
@@ -133,6 +153,31 @@ function isValidWireGuardKeyBase64(val: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isValidWireGuardEndpoint(val: string): boolean {
+  const s = val.trim();
+  if (!s || /\s/.test(s)) return false;
+
+  const isValidPort = (portStr: string): boolean => {
+    if (!/^\d+$/.test(portStr)) return false;
+    const port = Number(portStr);
+    return Number.isInteger(port) && port >= 1 && port <= 65535;
+  };
+
+  if (s.startsWith('[')) {
+    const match = /^\[([^\]]+)\]:(\d+)$/.exec(s);
+    if (!match) return false;
+    const [, host, portStr] = match;
+    return isValidIpAddress(host) && host.includes(':') && isValidPort(portStr);
+  }
+
+  const match = /^([^:[\]]+):(\d+)$/.exec(s);
+  if (!match) return false;
+  const [, host, portStr] = match;
+  if (!isValidPort(portStr)) return false;
+  if (isValidIpAddress(host)) return true;
+  return /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?$/.test(host) && !host.includes('..');
 }
 
 export function parseWireGuardConf(raw: string): ParsedWgConf {
@@ -206,11 +251,23 @@ export function parseWireGuardConf(raw: string): ParsedWgConf {
           errors.push(`Line ${i + 1}: Peer PresharedKey must be a valid 32-byte base64 WireGuard key`);
         }
         currentPeer.presharedKey = val;
-      } else if (key === 'endpoint') currentPeer.endpoint = val;
-      else if (key === 'allowedips') currentPeer.allowedIps = val;
+      } else if (key === 'endpoint') {
+        currentPeer.endpoint = val;
+        if (val && !isValidWireGuardEndpoint(val)) {
+          errors.push(`Line ${i + 1}: Endpoint must be host:port or [ipv6]:port with port 1–65535`);
+        }
+      } else if (key === 'allowedips') currentPeer.allowedIps = val;
       else if (key === 'persistentkeepalive') {
-        const n = parseInt(val, 10);
-        if (!Number.isNaN(n) && n >= 0) currentPeer.persistentKeepalive = n;
+        if (!/^\d+$/.test(val)) {
+          errors.push(`Line ${i + 1}: PersistentKeepalive must be an integer between 0 and 65535`);
+        } else {
+          const n = Number(val);
+          if (!Number.isInteger(n) || n < 0 || n > 65535) {
+            errors.push(`Line ${i + 1}: PersistentKeepalive must be an integer between 0 and 65535`);
+          } else {
+            currentPeer.persistentKeepalive = n;
+          }
+        }
       }
     }
   }

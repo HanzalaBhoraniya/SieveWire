@@ -32,7 +32,7 @@ jobs:
 
       - name: Verify clean-room branding and IP hygiene
         run: |
-          if grep -rniE 'adguard|adtidy|208\.54\.104\.184|sievewire-svc-runtime-key' src crates src-tauri extension; then
+          if grep -rniE 'adguard|adtidy|208\.54\.104\.184|sievewire-svc-runtime-key' src public crates src-tauri extension; then
             echo "Clean-room scan failed: forbidden branding or hardcoded secret/IP found."
             exit 1
           fi

@@ -40,11 +40,12 @@ function connectHost() {
   try {
     const api = typeof browser !== 'undefined' ? browser : chrome;
     port = api.runtime.connectNative(HOST_NAME);
-    lastState.connected = true;
 
     port.onMessage.addListener((msg) => {
       if (msg && msg.parameters && typeof msg.parameters === 'object') {
         lastState = { ...lastState, ...msg.parameters, connected: true };
+      } else {
+        lastState = { ...lastState, connected: true };
       }
       const correlationId = msg && (msg.requestId ?? msg.id);
       if (correlationId !== undefined) {
